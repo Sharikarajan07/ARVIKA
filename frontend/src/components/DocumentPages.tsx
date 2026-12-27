@@ -3,12 +3,17 @@ import {
   api,
   formatINR,
   parseRupeesInput,
+  type CalculatedMaterialRecord,
+  type CalculatedMeasurementRecord,
   type CustomerRecord,
   type InvoiceRecord,
   type ItemRecord,
+  type MaterialEstimateInputDto,
+  type MeasurementInputDto,
   type PaymentRecord,
   type QuotationRecord
 } from '../api';
+import { formatArea, SqftCalculator } from './SqftCalculator';
 
 interface DraftLine {
   item_id: string;
@@ -30,20 +35,64 @@ const emptyLine = (): DraftLine => ({
   gstPct: '0'
 });
 
+function measurementRecordToInput(m: CalculatedMeasurementRecord): MeasurementInputDto {
+  if (m.unit_mode === 'ft_in') {
+    const lTotalIn = m.length_milli_in / 1000;
+    const wTotalIn = m.width_milli_in / 1000;
+    const lFt = Math.floor(lTotalIn / 12);
+    const lIn = Number((lTotalIn - lFt * 12).toFixed(3));
+    const wFt = Math.floor(wTotalIn / 12);
+    const wIn = Number((wTotalIn - wFt * 12).toFixed(3));
+    return {
+      section_name: m.section_name,
+      unit_mode: 'ft_in',
+      length_ft: String(lFt),
+      length_in: String(lIn),
+      width_ft: String(wFt),
+      width_in: String(wIn)
+    };
+  }
+  const lFt = Number((m.length_milli_in / 12000).toFixed(3));
+  const wFt = Number((m.width_milli_in / 12000).toFixed(3));
+  return {
+    section_name: m.section_name,
+    unit_mode: 'decimal_ft',
+    length_ft: String(lFt),
+    length_in: '0',
+    width_ft: String(wFt),
+    width_in: '0'
+  };
+}
+
 function DocumentComposer(props: {
   kind: 'quotation' | 'invoice';
   customers: CustomerRecord[];
   items: ItemRecord[];
   gstEnabled: boolean;
+  editingQuotation?: {
+    quotation: QuotationRecord;
+    lines: DraftLine[];
+    measurements: MeasurementInputDto[];
+    materials: MaterialEstimateInputDto[];
+    totalAreaMilliSqft: number;
+  } | null;
+  onCancelEdit?: () => void;
   onCreated: () => Promise<void>;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }) {
-  const { kind, customers, items, gstEnabled, onCreated, onError, onNotice } = props;
-  const [customerId, setCustomerId] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState('');
-  const [lines, setLines] = useState<DraftLine[]>([emptyLine()]);
+  const { kind, customers, items, gstEnabled, editingQuotation, onCancelEdit, onCreated, onError, onNotice } = props;
+  const [customerId, setCustomerId] = useState(editingQuotation?.quotation.customer_id || '');
+  const [date, setDate] = useState(editingQuotation?.quotation.issue_date || new Date().toISOString().slice(0, 10));
+  const [notes, setNotes] = useState(editingQuotation?.quotation.notes || '');
+  const [discountRupees, setDiscountRupees] = useState(
+    editingQuotation ? (editingQuotation.quotation.discount_paise / 100).toFixed(2) : '0'
+  );
+  const [lines, setLines] = useState<DraftLine[]>(editingQuotation?.lines || [emptyLine()]);
+  const [showCalc, setShowCalc] = useState(false);
+  const [measurements, setMeasurements] = useState<MeasurementInputDto[]>(editingQuotation?.measurements || []);
+  const [materials, setMaterials] = useState<MaterialEstimateInputDto[]>(editingQuotation?.materials || []);
+  const [totalAreaMilliSqft, setTotalAreaMilliSqft] = useState<number>(editingQuotation?.totalAreaMilliSqft || 0);
 
   function pickItem(idx: number, id: string) {
     const found = items.find((it) => it.id === id);
@@ -84,18 +133,31 @@ function DocumentComposer(props: {
         };
       });
 
+      const discountPaise = parseRupeesInput(discountRupees || '0');
+
       if (kind === 'quotation') {
-        await api.createQuotation({
+        const payload = {
           customer_id: customerId || null,
           issue_date: date,
           notes,
-          items: apiItems
-        });
-        onNotice('Quotation created.');
+          discount_paise: discountPaise,
+          items: apiItems,
+          measurements: measurements.length > 0 ? measurements : undefined,
+          material_estimates: measurements.length > 0 && materials.length > 0 ? materials : undefined
+        };
+        if (editingQuotation) {
+          await api.updateQuotation(editingQuotation.quotation.id, payload);
+          onNotice('Quotation updated.');
+          onCancelEdit?.();
+        } else {
+          await api.createQuotation(payload);
+          onNotice('Quotation created.');
+        }
       } else {
         await api.createInvoice({
           customer_id: customerId || null,
           invoice_date: date,
+          discount_paise: discountPaise,
           notes,
           items: apiItems
         });
@@ -103,35 +165,98 @@ function DocumentComposer(props: {
       }
       setLines([emptyLine()]);
       setNotes('');
+      setDiscountRupees('0');
+      setMeasurements([]);
+      setMaterials([]);
+      setTotalAreaMilliSqft(0);
+      setShowCalc(false);
       await onCreated();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to create document');
+      onError(err instanceof Error ? err.message : 'Failed to save document');
     }
   }
 
   return (
     <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-      <h2 className="text-base font-semibold">
-        {kind === 'quotation' ? 'New Quotation' : 'New Sales Invoice'}
-      </h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold">
+          {kind === 'quotation'
+            ? editingQuotation
+              ? `Edit Quotation (${editingQuotation.quotation.quotation_number})`
+              : 'New Quotation'
+            : 'New Sales Invoice'}
+        </h2>
+        <div className="flex items-center gap-2">
+          {kind === 'quotation' && (
+            <button
+              type="button"
+              onClick={() => setShowCalc((v) => !v)}
+              className="px-3 py-1 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium hover:bg-blue-100"
+            >
+              {showCalc ? 'Hide Square-Feet Calculator' : 'Square-Feet Calculator'}
+            </button>
+          )}
+          {editingQuotation && onCancelEdit && (
+            <button type="button" onClick={onCancelEdit} className="text-xs text-slate-600 hover:underline">
+              Cancel Edit
+            </button>
+          )}
+        </div>
+      </div>
+
+      {kind === 'quotation' && showCalc && (
+        <SqftCalculator
+          gstEnabled={gstEnabled}
+          initialMeasurements={measurements}
+          initialMaterials={materials}
+          onError={onError}
+          onApply={(res) => {
+            setMeasurements(res.measurements);
+            setMaterials(res.materials);
+            setTotalAreaMilliSqft(res.totalAreaMilliSqft);
+            setLines(
+              res.generatedLines.map((g) => ({
+                item_id: '',
+                item_name: g.item_name,
+                unit_code: g.unit_code,
+                hsn_sac: '',
+                qty: g.qty,
+                priceRupees: g.priceRupees,
+                gstPct: g.gstPct
+              }))
+            );
+            onNotice(`Generated ${res.generatedLines.length} line items for ${formatArea(res.totalAreaMilliSqft)} sqft.`);
+          }}
+        />
+      )}
+
+      {kind === 'quotation' && totalAreaMilliSqft > 0 && (
+        <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded px-3 py-1.5">
+          Attached Room Measurements: <strong>{measurements.length}</strong> section(s) · Total Area:{' '}
+          <strong>{formatArea(totalAreaMilliSqft)} sqft</strong>
+        </p>
+      )}
+
       <form onSubmit={handleSubmit} className="space-y-3">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
           <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm">
             <option value="">Walk-in Customer</option>
             {customers.map((c) => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
           </select>
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          <input placeholder="Discount (₹)" value={discountRupees} onChange={(e) => setDiscountRupees(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
           <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
         </div>
 
         <div className="space-y-2">
           {lines.map((l, idx) => (
             <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
-              <select value={l.item_id} onChange={(e) => pickItem(idx, e.target.value)} className="md:col-span-3 rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+              <select value={l.item_id} onChange={(e) => pickItem(idx, e.target.value)} className="md:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-xs">
                 <option value="">Custom Item</option>
                 {items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
               </select>
-              <input required placeholder="Item name *" value={l.item_name} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)))} className="md:col-span-3 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
+              <input required placeholder="Item / Work description *" value={l.item_name} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)))} className="md:col-span-3 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
+              <input placeholder="Unit" value={l.unit_code} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, unit_code: e.target.value } : x)))} className="md:col-span-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
               <input required placeholder="Qty" value={l.qty} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))} className="md:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
               <input required placeholder="Rate ₹" value={l.priceRupees} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, priceRupees: e.target.value } : x)))} className="md:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
               {gstEnabled && (
@@ -156,7 +281,11 @@ function DocumentComposer(props: {
             + Add Line
           </button>
           <button type="submit" className="px-4 py-1.5 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700">
-            {kind === 'quotation' ? 'Create Quotation' : 'Create Invoice'}
+            {kind === 'quotation'
+              ? editingQuotation
+                ? 'Update Quotation'
+                : 'Create Quotation'
+              : 'Create Invoice'}
           </button>
         </div>
       </form>
@@ -174,9 +303,57 @@ export function QuotationsView(props: {
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }) {
+  const [editing, setEditing] = useState<{
+    quotation: QuotationRecord;
+    lines: DraftLine[];
+    measurements: MeasurementInputDto[];
+    materials: MaterialEstimateInputDto[];
+    totalAreaMilliSqft: number;
+  } | null>(null);
+
+  async function startEdit(id: string) {
+    props.onError('');
+    try {
+      const res = await api.getQuotation(id);
+      setEditing({
+        quotation: res.quotation,
+        lines: res.items.map((l) => ({
+          item_id: l.item_id || '',
+          item_name: l.item_name_snapshot,
+          unit_code: l.unit_code_snapshot || 'PCS',
+          hsn_sac: l.hsn_sac_snapshot || '',
+          qty: String(l.quantity_milli / 1000),
+          priceRupees: (l.unit_price_paise / 100).toFixed(2),
+          gstPct: String(l.gst_rate_bps / 100)
+        })),
+        measurements: (res.measurements || []).map(measurementRecordToInput),
+        materials: (res.material_estimates || []).map((mat: CalculatedMaterialRecord) => ({
+          material_name: mat.material_name,
+          unit_code: mat.unit_code,
+          coverage_sqft_per_unit: formatArea(mat.coverage_milli_sqft_per_unit),
+          notes: mat.notes || ''
+        })),
+        totalAreaMilliSqft: res.quotation.total_area_milli_sqft || 0
+      });
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : 'Failed to load quotation');
+    }
+  }
+
   return (
     <div className="space-y-5">
-      <DocumentComposer kind="quotation" customers={props.customers} items={props.items} gstEnabled={props.gstEnabled} onCreated={props.onChanged} onError={props.onError} onNotice={props.onNotice} />
+      <DocumentComposer
+        key={editing?.quotation.id || 'new-qtn'}
+        kind="quotation"
+        customers={props.customers}
+        items={props.items}
+        gstEnabled={props.gstEnabled}
+        editingQuotation={editing}
+        onCancelEdit={() => setEditing(null)}
+        onCreated={props.onChanged}
+        onError={props.onError}
+        onNotice={props.onNotice}
+      />
       <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
         <h2 className="text-base font-semibold mb-3">Quotations ({props.quotations.length})</h2>
         {props.quotations.length === 0 ? <p className="text-sm text-slate-500">No quotations yet.</p> : (
@@ -187,6 +364,7 @@ export function QuotationsView(props: {
                   <th className="py-2 pr-3">Number</th>
                   <th className="py-2 pr-3">Customer</th>
                   <th className="py-2 pr-3">Date</th>
+                  <th className="py-2 pr-3 text-right">Area</th>
                   <th className="py-2 pr-3">Status</th>
                   <th className="py-2 pr-3 text-right">Total</th>
                   <th className="py-2 text-right">Actions</th>
@@ -198,10 +376,16 @@ export function QuotationsView(props: {
                     <td className="py-2 pr-3 font-mono text-xs">{q.quotation_number}</td>
                     <td className="py-2 pr-3">{q.customer_name_snapshot}</td>
                     <td className="py-2 pr-3 text-slate-600">{q.issue_date}</td>
+                    <td className="py-2 pr-3 text-right text-xs text-slate-600">
+                      {q.total_area_milli_sqft ? `${formatArea(q.total_area_milli_sqft)} sqft` : '—'}
+                    </td>
                     <td className="py-2 pr-3 uppercase text-xs font-medium">{q.status}</td>
                     <td className="py-2 pr-3 text-right font-medium">{formatINR(q.total_paise)}</td>
                     <td className="py-2 text-right space-x-2 whitespace-nowrap">
                       <button type="button" onClick={() => props.onPrint(q.id)} className="text-xs text-slate-700 hover:underline">Print</button>
+                      {q.status !== 'converted' && q.status !== 'cancelled' && (
+                        <button type="button" onClick={() => startEdit(q.id)} className="text-xs text-blue-600 hover:underline">Edit</button>
+                      )}
                       {q.status !== 'converted' && q.status !== 'cancelled' && (
                         <button
                           type="button"

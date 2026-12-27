@@ -4,6 +4,8 @@ import {
   formatINR,
   type BackupEntry,
   type BusinessProfile,
+  type CalculatedMaterialRecord,
+  type CalculatedMeasurementRecord,
   type CategoryRecord,
   type CustomerRecord,
   type DocLineItem,
@@ -102,6 +104,8 @@ export default function App() {
     kind: 'invoice' | 'quotation';
     doc: InvoiceRecord | QuotationRecord;
     items: DocLineItem[];
+    measurements?: CalculatedMeasurementRecord[];
+    materialEstimates?: CalculatedMaterialRecord[];
   } | null>(null);
 
   async function loadAllData() {
@@ -463,7 +467,13 @@ export default function App() {
             onChanged={loadAllData}
             onPrint={async (id) => {
               const res = await api.getQuotation(id);
-              setPrintState({ kind: 'quotation', doc: res.quotation, items: res.items });
+              setPrintState({
+                kind: 'quotation',
+                doc: res.quotation,
+                items: res.items,
+                measurements: res.measurements,
+                materialEstimates: res.material_estimates
+              });
             }}
             onError={setError}
             onNotice={setNotice}
@@ -623,6 +633,8 @@ export default function App() {
           kind={printState.kind}
           doc={printState.doc}
           items={printState.items}
+          measurements={printState.measurements}
+          materialEstimates={printState.materialEstimates}
           business={business}
           onClose={() => setPrintState(null)}
         />

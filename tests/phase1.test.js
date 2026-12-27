@@ -92,7 +92,9 @@ test('Phase 1 API: business/GST rules, catalog, quotation->invoice snapshot, pay
   fs.mkdirSync(backupsDir, { recursive: true });
   let db = openDatabase(dbPath);
   const mig = runMigrations(db);
-  assert.deepEqual(mig.applied, ['001_initial_schema', '002_phase1_schema']);
+  assert.ok(mig.applied.includes('001_initial_schema'));
+  assert.ok(mig.applied.includes('002_phase1_schema'));
+  assert.ok(mig.applied.includes('003_phase1_sqft_calculator'));
 
   let port = 0;
   const server = createAppServer({

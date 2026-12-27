@@ -94,6 +94,43 @@ export interface DocLineItem {
   line_total_paise: number;
 }
 
+export interface MeasurementInputDto {
+  section_name: string;
+  unit_mode: 'decimal_ft' | 'ft_in';
+  length_ft: string;
+  length_in?: string;
+  width_ft: string;
+  width_in?: string;
+}
+
+export interface CalculatedMeasurementRecord {
+  id?: string;
+  section_name: string;
+  unit_mode: 'decimal_ft' | 'ft_in';
+  length_milli_in: number;
+  width_milli_in: number;
+  length_display: string;
+  width_display: string;
+  area_milli_sqft: number;
+  sort_order: number;
+}
+
+export interface MaterialEstimateInputDto {
+  material_name: string;
+  unit_code: string;
+  coverage_sqft_per_unit: string;
+  notes?: string;
+}
+
+export interface CalculatedMaterialRecord {
+  id?: string;
+  material_name: string;
+  unit_code: string;
+  coverage_milli_sqft_per_unit: number;
+  estimated_qty_milli: number;
+  notes: string | null;
+}
+
 export interface QuotationRecord {
   id: string;
   quotation_number: string;
@@ -115,6 +152,7 @@ export interface QuotationRecord {
   sgst_paise: number;
   igst_paise: number;
   total_paise: number;
+  total_area_milli_sqft?: number;
   notes: string | null;
   terms: string | null;
   converted_invoice_id: string | null;
@@ -295,9 +333,35 @@ export const api = {
   // Quotations
   listQuotations: () => request<{ quotations: QuotationRecord[] }>('/api/quotations'),
   getQuotation: (id: string) =>
-    request<{ quotation: QuotationRecord; items: DocLineItem[] }>(`/api/quotations/${encodeURIComponent(id)}`),
+    request<{
+      quotation: QuotationRecord;
+      items: DocLineItem[];
+      measurements: CalculatedMeasurementRecord[];
+      material_estimates: CalculatedMaterialRecord[];
+    }>(`/api/quotations/${encodeURIComponent(id)}`),
+  calculateSqft: (payload: {
+    measurements: MeasurementInputDto[];
+    material_estimates?: MaterialEstimateInputDto[];
+  }) =>
+    request<{
+      measurements: CalculatedMeasurementRecord[];
+      total_area_milli_sqft: number;
+      material_estimates: CalculatedMaterialRecord[];
+    }>('/api/quotations/calculate-sqft', { method: 'POST', body: JSON.stringify(payload) }),
   createQuotation: (payload: Record<string, unknown>) =>
-    request<{ quotation: QuotationRecord; items: DocLineItem[] }>('/api/quotations', { method: 'POST', body: JSON.stringify(payload) }),
+    request<{
+      quotation: QuotationRecord;
+      items: DocLineItem[];
+      measurements: CalculatedMeasurementRecord[];
+      material_estimates: CalculatedMaterialRecord[];
+    }>('/api/quotations', { method: 'POST', body: JSON.stringify(payload) }),
+  updateQuotation: (id: string, payload: Record<string, unknown>) =>
+    request<{
+      quotation: QuotationRecord;
+      items: DocLineItem[];
+      measurements: CalculatedMeasurementRecord[];
+      material_estimates: CalculatedMaterialRecord[];
+    }>(`/api/quotations/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }),
   updateQuotationStatus: (id: string, status: string) =>
     request<{ quotation: QuotationRecord }>(`/api/quotations/${encodeURIComponent(id)}/status`, { method: 'POST', body: JSON.stringify({ status }) }),
   convertQuotation: (id: string) =>

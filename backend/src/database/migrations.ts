@@ -358,6 +358,51 @@ const MIGRATIONS: Migration[] = [
         }
       }
     }
+  },
+  {
+    version: '003_phase1_sqft_calculator',
+    description: 'Add quotation_measurements, quotation_material_estimates, and total_area_milli_sqft on quotations',
+    up: (db) => {
+      const cols = db.prepare('PRAGMA table_info(quotations)').all() as Array<{ name: string }>;
+      if (!cols.some((c) => c.name === 'total_area_milli_sqft')) {
+        db.exec('ALTER TABLE quotations ADD COLUMN total_area_milli_sqft INTEGER NOT NULL DEFAULT 0');
+      }
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS quotation_measurements (
+          id TEXT PRIMARY KEY,
+          quotation_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          section_name TEXT NOT NULL,
+          unit_mode TEXT NOT NULL CHECK (unit_mode IN ('decimal_ft', 'ft_in')),
+          length_milli_in INTEGER NOT NULL CHECK (length_milli_in > 0),
+          width_milli_in INTEGER NOT NULL CHECK (width_milli_in > 0),
+          length_display TEXT NOT NULL,
+          width_display TEXT NOT NULL,
+          area_milli_sqft INTEGER NOT NULL CHECK (area_milli_sqft > 0),
+          sort_order INTEGER NOT NULL DEFAULT 0,
+          FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE CASCADE,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT
+        );
+        CREATE INDEX IF NOT EXISTS idx_q_measurements_quotation
+          ON quotation_measurements (quotation_id, sort_order);
+
+        CREATE TABLE IF NOT EXISTS quotation_material_estimates (
+          id TEXT PRIMARY KEY,
+          quotation_id TEXT NOT NULL,
+          business_id TEXT NOT NULL,
+          material_name TEXT NOT NULL,
+          unit_code TEXT NOT NULL,
+          coverage_milli_sqft_per_unit INTEGER NOT NULL CHECK (coverage_milli_sqft_per_unit > 0),
+          estimated_qty_milli INTEGER NOT NULL CHECK (estimated_qty_milli > 0),
+          notes TEXT,
+          FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE CASCADE,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT
+        );
+        CREATE INDEX IF NOT EXISTS idx_q_materials_quotation
+          ON quotation_material_estimates (quotation_id);
+      `);
+    }
   }
 ];
 

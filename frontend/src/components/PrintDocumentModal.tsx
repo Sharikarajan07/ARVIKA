@@ -1,13 +1,24 @@
-import { formatINR, type BusinessProfile, type DocLineItem, type InvoiceRecord, type QuotationRecord } from '../api';
+import {
+  formatINR,
+  type BusinessProfile,
+  type CalculatedMaterialRecord,
+  type CalculatedMeasurementRecord,
+  type DocLineItem,
+  type InvoiceRecord,
+  type QuotationRecord
+} from '../api';
+import { formatArea } from './SqftCalculator';
 
 export function PrintDocumentModal(props: {
   kind: 'invoice' | 'quotation';
   doc: InvoiceRecord | QuotationRecord;
   items: DocLineItem[];
+  measurements?: CalculatedMeasurementRecord[];
+  materialEstimates?: CalculatedMaterialRecord[];
   business: BusinessProfile | null;
   onClose: () => void;
 }) {
-  const { kind, doc, items, business, onClose } = props;
+  const { kind, doc, items, measurements = [], materialEstimates = [], business, onClose } = props;
   const gstEnabled = doc.gst_enabled_snapshot === 1;
   const docNumber = kind === 'invoice' ? (doc as InvoiceRecord).invoice_number : (doc as QuotationRecord).quotation_number;
   const docDate = kind === 'invoice' ? (doc as InvoiceRecord).invoice_date : (doc as QuotationRecord).issue_date;
@@ -16,6 +27,7 @@ export function PrintDocumentModal(props: {
   const bizAddr = kind === 'invoice'
     ? (doc as InvoiceRecord).business_address_snapshot
     : [business?.address_line1, business?.address_line2, business?.city, business?.state, business?.pincode].filter(Boolean).join(', ');
+  const totalAreaMilli = kind === 'quotation' ? ((doc as QuotationRecord).total_area_milli_sqft || 0) : 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto p-6 print-only-container">
@@ -64,10 +76,40 @@ export function PrintDocumentModal(props: {
           )}
         </div>
 
+        {kind === 'quotation' && measurements.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Area Measurements</p>
+            <table className="w-full text-xs border-collapse border border-slate-300">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="border border-slate-300 p-1.5 text-left">Section</th>
+                  <th className="border border-slate-300 p-1.5 text-right">Length</th>
+                  <th className="border border-slate-300 p-1.5 text-right">Width</th>
+                  <th className="border border-slate-300 p-1.5 text-right">Area (sqft)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {measurements.map((m, idx) => (
+                  <tr key={m.id || idx}>
+                    <td className="border border-slate-300 p-1.5">{m.section_name}</td>
+                    <td className="border border-slate-300 p-1.5 text-right">{m.length_display}</td>
+                    <td className="border border-slate-300 p-1.5 text-right">{m.width_display}</td>
+                    <td className="border border-slate-300 p-1.5 text-right font-medium">{formatArea(m.area_milli_sqft)} sqft</td>
+                  </tr>
+                ))}
+                <tr className="bg-slate-50 font-semibold">
+                  <td colSpan={3} className="border border-slate-300 p-1.5 text-right">Total Measured Area</td>
+                  <td className="border border-slate-300 p-1.5 text-right">{formatArea(totalAreaMilli)} sqft</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+
         <table className="w-full text-xs border-collapse border border-slate-300">
           <thead>
             <tr className="bg-slate-100">
-              <th className="border border-slate-300 p-2 text-left">Item</th>
+              <th className="border border-slate-300 p-2 text-left">Item / Work Description</th>
               {gstEnabled && <th className="border border-slate-300 p-2 text-left">HSN/SAC</th>}
               <th className="border border-slate-300 p-2 text-right">Qty</th>
               <th className="border border-slate-300 p-2 text-right">Rate</th>
@@ -121,6 +163,19 @@ export function PrintDocumentModal(props: {
             )}
           </div>
         </div>
+
+        {kind === 'quotation' && materialEstimates.length > 0 && (
+          <div className="border-t border-slate-200 pt-3 text-xs text-slate-600">
+            <p className="font-semibold text-slate-700 mb-1">Material Consumption Estimate (Reference)</p>
+            <ul className="list-disc pl-5 space-y-0.5">
+              {materialEstimates.map((mat, idx) => (
+                <li key={mat.id || idx}>
+                  {mat.material_name}: {formatArea(mat.estimated_qty_milli)} {mat.unit_code} (at {formatArea(mat.coverage_milli_sqft_per_unit)} sqft/{mat.unit_code})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {(doc.notes || doc.terms) && (
           <div className="border-t border-slate-200 pt-3 text-xs text-slate-600 space-y-1">

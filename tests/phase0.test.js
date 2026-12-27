@@ -74,7 +74,9 @@ test('Database: migrations create exact 5 tables, seed ARVIKA Resin & Design, en
   const db = openDatabase(dbPath);
   try {
     const m1 = runMigrations(db);
-    assert.deepEqual(m1.applied, ['001_initial_schema', '002_phase1_schema']);
+    assert.ok(m1.applied.includes('001_initial_schema'));
+    assert.ok(m1.applied.includes('002_phase1_schema'));
+    assert.ok(m1.applied.includes('003_phase1_sqft_calculator'));
     const m2 = runMigrations(db);
     assert.deepEqual(m2.applied, []); // idempotent
 

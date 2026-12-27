@@ -5,6 +5,14 @@ import type { SessionInfo } from '../auth/session';
 import type { AppContext } from './api';
 import { HttpError, readJsonBody, sendJson } from '../middleware/security';
 import { calculateDocumentTotals, type LineItemInput } from '../domain/money';
+import {
+  calculateMaterialEstimates,
+  calculateMeasurements,
+  type CalculatedMaterialEstimate,
+  type CalculatedMeasurement,
+  type MaterialEstimateInput,
+  type MeasurementInput
+} from '../domain/sqft';
 import { writeAuditLog } from '../domain/audit';
 
 function optStr(val: unknown, field: string, maxLen: number): string | null {
@@ -76,6 +84,56 @@ function parseLineItems(raw: unknown): LineItemInput[] {
       gst_rate_bps: o.gst_rate_bps === undefined ? 0 : reqInt(o.gst_rate_bps, 'gst_rate_bps', 0, 2800)
     };
   });
+}
+
+function parseSqftPayload(body: Record<string, unknown>): {
+  measurements: CalculatedMeasurement[];
+  totalAreaMilliSqft: number;
+  materialEstimates: CalculatedMaterialEstimate[];
+} {
+  const rawMeasurements = body.measurements;
+  const rawMaterials = body.material_estimates;
+
+  if (rawMeasurements === undefined || rawMeasurements === null) {
+    return { measurements: [], totalAreaMilliSqft: 0, materialEstimates: [] };
+  }
+  if (!Array.isArray(rawMeasurements)) {
+    throw new HttpError(400, 'measurements must be an array');
+  }
+  if (rawMeasurements.length === 0) {
+    return { measurements: [], totalAreaMilliSqft: 0, materialEstimates: [] };
+  }
+  if (rawMeasurements.length > 100) {
+    throw new HttpError(400, 'Maximum 100 measurement sections per quotation');
+  }
+
+  let measResult: { sections: CalculatedMeasurement[]; total_area_milli_sqft: number };
+  try {
+    measResult = calculateMeasurements(rawMeasurements as MeasurementInput[]);
+  } catch (err) {
+    throw new HttpError(400, err instanceof Error ? err.message : 'Invalid measurement data');
+  }
+
+  let materialEstimates: CalculatedMaterialEstimate[] = [];
+  if (rawMaterials !== undefined && rawMaterials !== null) {
+    if (!Array.isArray(rawMaterials)) {
+      throw new HttpError(400, 'material_estimates must be an array');
+    }
+    try {
+      materialEstimates = calculateMaterialEstimates(
+        measResult.total_area_milli_sqft,
+        rawMaterials as MaterialEstimateInput[]
+      );
+    } catch (err) {
+      throw new HttpError(400, err instanceof Error ? err.message : 'Invalid material estimate data');
+    }
+  }
+
+  return {
+    measurements: measResult.sections,
+    totalAreaMilliSqft: measResult.total_area_milli_sqft,
+    materialEstimates
+  };
 }
 
 interface BusinessRow {
@@ -483,6 +541,19 @@ export async function handlePhase1Request(params: {
   }
 
   // ---------------- QUOTATIONS ----------------
+  if (pathname === '/api/quotations/calculate-sqft' && method === 'POST') {
+    const session = getAuthenticatedSession(ctx, req);
+    assertCsrf(req, session);
+    const body = await readJsonBody(req);
+    const sqft = parseSqftPayload(body);
+    sendJson(res, 200, {
+      measurements: sqft.measurements,
+      total_area_milli_sqft: sqft.totalAreaMilliSqft,
+      material_estimates: sqft.materialEstimates
+    });
+    return true;
+  }
+
   if (pathname === '/api/quotations') {
     const session = getAuthenticatedSession(ctx, req);
     if (method === 'GET') {
@@ -497,6 +568,7 @@ export async function handlePhase1Request(params: {
       const body = await readJsonBody(req);
       const customerId = optStr(body.customer_id, 'customer_id', 64);
       const lineItems = parseLineItems(body.items);
+      const sqft = parseSqftPayload(body);
       const business = getBusinessRow(db, session.businessId);
 
       let custSnap = {
@@ -554,8 +626,8 @@ export async function handlePhase1Request(params: {
             issue_date, valid_until, status, gst_enabled_snapshot, is_interstate,
             subtotal_paise, discount_paise, taxable_paise,
             cgst_paise, sgst_paise, igst_paise, total_paise,
-            notes, terms, created_by, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            total_area_milli_sqft, notes, terms, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(
           qId, session.businessId, qNumber, customerId,
           custSnap.name, custSnap.phone, custSnap.email,
@@ -563,6 +635,7 @@ export async function handlePhase1Request(params: {
           issueDate, validUntil, totals.gst_applied ? 1 : 0, totals.is_interstate ? 1 : 0,
           totals.subtotal_paise, totals.discount_paise, totals.taxable_paise,
           totals.cgst_paise, totals.sgst_paise, totals.igst_paise, totals.total_paise,
+          sqft.totalAreaMilliSqft,
           optStr(body.notes, 'notes', 1000),
           optStr(body.terms, 'terms', 1000) ?? business.terms_and_conditions,
           session.userId, now, now
@@ -583,20 +656,58 @@ export async function handlePhase1Request(params: {
           );
         }
 
+        const insMeas = db.prepare(`
+          INSERT INTO quotation_measurements (
+            id, quotation_id, business_id, section_name, unit_mode,
+            length_milli_in, width_milli_in, length_display, width_display,
+            area_milli_sqft, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const m of sqft.measurements) {
+          insMeas.run(
+            crypto.randomUUID(), qId, session.businessId, m.section_name, m.unit_mode,
+            m.length_milli_in, m.width_milli_in, m.length_display, m.width_display,
+            m.area_milli_sqft, m.sort_order
+          );
+        }
+
+        const insMat = db.prepare(`
+          INSERT INTO quotation_material_estimates (
+            id, quotation_id, business_id, material_name, unit_code,
+            coverage_milli_sqft_per_unit, estimated_qty_milli, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const mat of sqft.materialEstimates) {
+          insMat.run(
+            crypto.randomUUID(), qId, session.businessId, mat.material_name, mat.unit_code,
+            mat.coverage_milli_sqft_per_unit, mat.estimated_qty_milli, mat.notes
+          );
+        }
+
         writeAuditLog(db, {
           businessId: session.businessId,
           userId: session.userId,
           entityType: 'quotation',
           entityId: qId,
           action: 'created',
-          details: { quotation_number: qNumber, total_paise: totals.total_paise }
+          details: {
+            quotation_number: qNumber,
+            total_paise: totals.total_paise,
+            total_area_milli_sqft: sqft.totalAreaMilliSqft
+          }
         });
       });
       tx();
 
       const quotation = db.prepare('SELECT * FROM quotations WHERE id = ?').get(qId);
       const items = db.prepare('SELECT * FROM quotation_items WHERE quotation_id = ?').all(qId);
-      sendJson(res, 201, { quotation, items });
+      const measurements = db
+        .prepare('SELECT * FROM quotation_measurements WHERE quotation_id = ? ORDER BY sort_order ASC')
+        .all(qId);
+      const material_estimates = db
+        .prepare('SELECT * FROM quotation_material_estimates WHERE quotation_id = ?')
+        .all(qId);
+      sendJson(res, 201, { quotation, items, measurements, material_estimates });
       return true;
     }
   }
@@ -609,7 +720,159 @@ export async function handlePhase1Request(params: {
       const quotation = db.prepare('SELECT * FROM quotations WHERE id = ? AND business_id = ?').get(id, session.businessId);
       if (!quotation) throw new HttpError(404, 'Quotation not found');
       const items = db.prepare('SELECT * FROM quotation_items WHERE quotation_id = ?').all(id);
-      sendJson(res, 200, { quotation, items });
+      const measurements = db
+        .prepare('SELECT * FROM quotation_measurements WHERE quotation_id = ? AND business_id = ? ORDER BY sort_order ASC')
+        .all(id, session.businessId);
+      const material_estimates = db
+        .prepare('SELECT * FROM quotation_material_estimates WHERE quotation_id = ? AND business_id = ?')
+        .all(id, session.businessId);
+      sendJson(res, 200, { quotation, items, measurements, material_estimates });
+      return true;
+    }
+    if (method === 'PUT') {
+      assertCsrf(req, session);
+      const existingQ = db
+        .prepare('SELECT status FROM quotations WHERE id = ? AND business_id = ?')
+        .get(id, session.businessId) as { status: string } | undefined;
+      if (!existingQ) throw new HttpError(404, 'Quotation not found');
+      if (existingQ.status === 'converted' || existingQ.status === 'cancelled') {
+        throw new HttpError(409, 'Converted or cancelled quotations cannot be edited');
+      }
+
+      const body = await readJsonBody(req);
+      const customerId = optStr(body.customer_id, 'customer_id', 64);
+      const lineItems = parseLineItems(body.items);
+      const sqft = parseSqftPayload(body);
+      const business = getBusinessRow(db, session.businessId);
+
+      let custSnap = {
+        name: optStr(body.customer_name, 'customer_name', 150) || 'Walk-in Customer',
+        phone: optStr(body.customer_phone, 'customer_phone', 30),
+        email: optStr(body.customer_email, 'customer_email', 150),
+        address: optStr(body.customer_address, 'customer_address', 500),
+        gstin: optStr(body.customer_gstin, 'customer_gstin', 15),
+        state_code: optStr(body.customer_state_code, 'customer_state_code', 4)
+      };
+      if (customerId) {
+        const cust = db
+          .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
+          .get(customerId, session.businessId) as
+          | { customer_name: string; phone: string | null; email: string | null; address: string | null; gstin: string | null; state_code: string | null }
+          | undefined;
+        if (!cust) throw new HttpError(404, 'Customer not found');
+        custSnap = {
+          name: cust.customer_name,
+          phone: cust.phone,
+          email: cust.email,
+          address: cust.address,
+          gstin: cust.gstin,
+          state_code: cust.state_code
+        };
+      }
+
+      const totals = calculateDocumentTotals({
+        items: lineItems,
+        gstEnabled: business.gst_enabled === 1,
+        businessGstin: business.gstin,
+        businessStateCode: business.state_code,
+        customerStateCode: custSnap.state_code,
+        documentDiscountPaise: body.discount_paise === undefined ? 0 : reqInt(body.discount_paise, 'discount_paise', 0, 100_000_000_000)
+      });
+
+      const issueDate = validateDate(body.issue_date, 'issue_date', true);
+      const validUntil = body.valid_until ? validateDate(body.valid_until, 'valid_until') : null;
+      const now = new Date().toISOString();
+
+      const tx = db.transaction(() => {
+        db.prepare(`
+          UPDATE quotations SET
+            customer_id = ?, customer_name_snapshot = ?, customer_phone_snapshot = ?,
+            customer_email_snapshot = ?, customer_address_snapshot = ?,
+            customer_gstin_snapshot = ?, customer_state_code_snapshot = ?,
+            issue_date = ?, valid_until = ?, gst_enabled_snapshot = ?, is_interstate = ?,
+            subtotal_paise = ?, discount_paise = ?, taxable_paise = ?,
+            cgst_paise = ?, sgst_paise = ?, igst_paise = ?, total_paise = ?,
+            total_area_milli_sqft = ?, notes = ?, terms = ?, updated_at = ?
+          WHERE id = ? AND business_id = ?
+        `).run(
+          customerId, custSnap.name, custSnap.phone, custSnap.email, custSnap.address,
+          custSnap.gstin, custSnap.state_code, issueDate, validUntil,
+          totals.gst_applied ? 1 : 0, totals.is_interstate ? 1 : 0,
+          totals.subtotal_paise, totals.discount_paise, totals.taxable_paise,
+          totals.cgst_paise, totals.sgst_paise, totals.igst_paise, totals.total_paise,
+          sqft.totalAreaMilliSqft,
+          optStr(body.notes, 'notes', 1000),
+          optStr(body.terms, 'terms', 1000) ?? business.terms_and_conditions,
+          now, id, session.businessId
+        );
+
+        db.prepare('DELETE FROM quotation_items WHERE quotation_id = ?').run(id);
+        db.prepare('DELETE FROM quotation_measurements WHERE quotation_id = ?').run(id);
+        db.prepare('DELETE FROM quotation_material_estimates WHERE quotation_id = ?').run(id);
+
+        const insLine = db.prepare(`
+          INSERT INTO quotation_items (
+            id, quotation_id, item_id, item_name_snapshot, hsn_sac_snapshot, unit_code_snapshot,
+            quantity_milli, unit_price_paise, discount_paise, gst_rate_bps,
+            taxable_paise, cgst_paise, sgst_paise, igst_paise, line_total_paise
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const l of totals.lines) {
+          insLine.run(
+            crypto.randomUUID(), id, l.item_id, l.item_name_snapshot, l.hsn_sac_snapshot, l.unit_code_snapshot,
+            l.quantity_milli, l.unit_price_paise, l.discount_paise, l.gst_rate_bps,
+            l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.line_total_paise
+          );
+        }
+
+        const insMeas = db.prepare(`
+          INSERT INTO quotation_measurements (
+            id, quotation_id, business_id, section_name, unit_mode,
+            length_milli_in, width_milli_in, length_display, width_display,
+            area_milli_sqft, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const m of sqft.measurements) {
+          insMeas.run(
+            crypto.randomUUID(), id, session.businessId, m.section_name, m.unit_mode,
+            m.length_milli_in, m.width_milli_in, m.length_display, m.width_display,
+            m.area_milli_sqft, m.sort_order
+          );
+        }
+
+        const insMat = db.prepare(`
+          INSERT INTO quotation_material_estimates (
+            id, quotation_id, business_id, material_name, unit_code,
+            coverage_milli_sqft_per_unit, estimated_qty_milli, notes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const mat of sqft.materialEstimates) {
+          insMat.run(
+            crypto.randomUUID(), id, session.businessId, mat.material_name, mat.unit_code,
+            mat.coverage_milli_sqft_per_unit, mat.estimated_qty_milli, mat.notes
+          );
+        }
+
+        writeAuditLog(db, {
+          businessId: session.businessId,
+          userId: session.userId,
+          entityType: 'quotation',
+          entityId: id,
+          action: 'updated',
+          details: { total_paise: totals.total_paise, total_area_milli_sqft: sqft.totalAreaMilliSqft }
+        });
+      });
+      tx();
+
+      const quotation = db.prepare('SELECT * FROM quotations WHERE id = ?').get(id);
+      const items = db.prepare('SELECT * FROM quotation_items WHERE quotation_id = ?').all(id);
+      const measurements = db
+        .prepare('SELECT * FROM quotation_measurements WHERE quotation_id = ? ORDER BY sort_order ASC')
+        .all(id);
+      const material_estimates = db
+        .prepare('SELECT * FROM quotation_material_estimates WHERE quotation_id = ?')
+        .all(id);
+      sendJson(res, 200, { quotation, items, measurements, material_estimates });
       return true;
     }
     if (method === 'DELETE') {
