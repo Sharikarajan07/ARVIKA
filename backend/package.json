@@ -5,9 +5,16 @@
   "description": "ARVIKA local Node.js TypeScript backend (127.0.0.1 only)",
   "main": "dist/server.js",
   "scripts": {
-    "build": "echo Backend build will be configured in Step 3"
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "start": "node dist/server.js"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.13",
+    "@types/node": "^25.0.0",
+    "typescript": "^5.9.0"
   }
 }

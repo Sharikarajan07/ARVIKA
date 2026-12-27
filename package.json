@@ -8,7 +8,12 @@
     "frontend"
   ],
   "scripts": {
-    "test:compat": "node scripts/compat-test-step2.js"
+    "typecheck": "npm run --workspace=@arvika/backend typecheck && npm run --workspace=@arvika/frontend typecheck",
+    "build": "npm run --workspace=@arvika/backend build && npm run --workspace=@arvika/frontend build",
+    "start": "node backend/dist/server.js",
+    "test:compat": "node scripts/compat-test-step2.js",
+    "test": "node --test tests/phase0.test.js",
+    "package:poc": "node scripts/package-poc.js"
   },
   "engines": {
     "node": ">=22.0.0"

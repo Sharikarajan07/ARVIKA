@@ -11,6 +11,7 @@ build/
 
 # Installer outputs
 installer/output/
+installer/package/
 *.exe
 *.msi
 

@@ -5,6 +5,8 @@
   "description": "ARVIKA React + TypeScript + Tailwind CSS frontend",
   "type": "module",
   "scripts": {
-    "build": "echo Frontend build will be configured in Step 4"
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "vite build"
   }
 }
