@@ -2,40 +2,33 @@
 
 **Date:** 2026-12-27
 
-## 1. Packaged Application Files
+## 1. Compiled Windows Installer
 
-- Produced by: `npm run package:poc` (`scripts/package-poc.js`)
-- Output directory: `D:\ARVIKA_LOCAL_POC\installer\package\`
-- Contents:
-  - `runtime\node.exe` (`v25.3.0`, Authenticode `Valid`, signed by `OpenJS Foundation`)
-  - `backend\dist\` (compiled TypeScript server)
-  - `backend\node_modules\` (`better-sqlite3` `13.2.0` + native `win32-x64.node`)
-  - `frontend\dist\` (compiled React + Tailwind v4 SPA)
-  - `ARVIKA.cmd` (launcher script setting `ARVIKA_OPEN_BROWSER=1` and `ARVIKA_STATIC_DIR`)
-- Installer scripts prepared:
-  - `installer\arvika.iss` (Inno Setup)
-  - `installer\arvika.nsi` (NSIS)
+| Property | Value |
+| :--- | :--- |
+| **Compiler** | Inno Setup `6.7.3` (`C:\Users\shaar\AppData\Local\Programs\Inno Setup 6\ISCC.exe`) |
+| **Script** | `D:\ARVIKA_LOCAL_POC\installer\arvika.iss` |
+| **Output Path** | `D:\ARVIKA_LOCAL_POC\installer\output\ARVIKA-Phase0-Setup.exe` |
+| **File Size** | `32,557,344` bytes (`31.05 MB`) |
+| **SHA-256** | `6252DE9322AE87C14BD4B3E87A58000C8A16BBC08B1C3E91BF8B2AC298941455` |
+| **Signing Status** | Unsigned installer (bundles OpenJS-signed `node.exe` `v25.3.0`) |
+| **Active DB Path** | `%LOCALAPPDATA%\ARVIKA\data\arvika.db` (outside install dir; preserved on uninstall) |
 
 ## 2. Test A — Developer Laptop (Packaged Files Without Installation, SAC ON)
 
-Executed via `node scripts/test-a-packaged.js` (`SmartAppControlState: On`):
+### A1. Bundled Node.js `v25.3.0` (OpenJS-signed)
+- **Result:** **PASS** (`node scripts/test-a-packaged.js`) — health, SPA, setup, login, customer CRUD, online backup (`integrity=ok`), graceful shutdown (`exit 0`), DB outside install dir.
 
-| Check | Status |
-| :--- | :---: |
-| Bundled `runtime\node.exe` Authenticode signature | **PASS** (`Valid` — OpenJS Foundation) |
-| Bundled `node.exe` launch under SAC ON | **PASS** |
-| Bundled `better-sqlite3` native module load | **PASS** |
-| Backend startup & `/api/health` (`127.0.0.1:43199`) | **PASS** |
-| Frontend HTML served from same origin | **PASS** |
-| First-run admin setup & login | **PASS** |
-| Customer create & list | **PASS** |
-| Online WAL-safe backup + integrity check | **PASS** |
-| Graceful shutdown (exit code `0`) | **PASS** |
-| Database stored outside install dir | **PASS** |
+### A2. Portable Node.js `v24.24.0` LTS (`abi 137`, OpenJS-signed, SHA-256 verified)
+- Download SHA-256 match: `97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc` (**PASS**)
+- Authenticode signature: `Valid` (`CN=OpenJS Foundation, O=OpenJS Foundation, L=San Francisco, S=California, C=US`)
+- Step 2 compatibility suite (`better-sqlite3` `13.2.0` + `crypto.scrypt` + CRUD + TX/rollback + FK + WAL + integrity): **20 PASS, 0 FAIL, 20 TOTAL**
+- Packaged Test A (`ARVIKA_PORT=43201`): **PASS** — health, frontend HTML, setup, login, customer create/list, online backup (`integrity=ok`), graceful shutdown (`ExitCode=0`), DB outside install dir.
+- System Node.js (`v25.3.0`) was **not** replaced.
 
 ## 3. Test B — Friend's Laptop (Actual `.exe` Installer)
 
-- **Compiled `.exe` installer (`ARVIKA-Phase0-Setup.exe`):** **BLOCKED** — Neither Inno Setup (`ISCC.exe`) nor NSIS (`makensis.exe`) is installed on this development laptop. Scripts (`installer/arvika.iss` and `installer/arvika.nsi`) are ready to compile once either tool is installed.
-- **Friend's laptop installation, shortcut launch, persistence, and uninstall test:** **NOT TESTED** — Pending compiled `.exe` installer and friend's laptop test results.
+- **Status:** **NOT TESTED** — awaiting execution on the friend's laptop.
+- Do not report Test B as passed until actual evidence from the second laptop is recorded.
 
-Smart App Control remained **On** throughout all tests.
+Smart App Control remained **On** (`RealTimeProtectionEnabled: True`) throughout.
