@@ -1,0 +1,10 @@
+{
+  "name": "@arvika/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARVIKA React + TypeScript + Tailwind CSS frontend",
+  "type": "module",
+  "scripts": {
+    "build": "echo Frontend build will be configured in Step 4"
+  }
+}

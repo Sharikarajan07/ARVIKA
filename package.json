@@ -1,0 +1,16 @@
+{
+  "name": "arvika-local-poc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "ARVIKA Business Management Software — Permanent local Node.js + React + TypeScript + SQLite foundation",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "test:compat": "node scripts/compat-test-step2.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}
