@@ -28,6 +28,7 @@ import {
   sendJson,
   verifyCsrfToken
 } from '../middleware/security';
+import { handlePhase1Request } from './phase1';
 
 export interface AppContext {
   getDb: () => SqliteDb;
@@ -285,7 +286,7 @@ export async function handleApiRequest(
     const rows = query
       ? db
           .prepare(`
-            SELECT id, customer_name, phone, email, address, created_at, updated_at
+            SELECT id, customer_name, phone, email, address, gstin, state_code, created_at, updated_at
             FROM customers
             WHERE business_id = ?
               AND (customer_name LIKE ? OR COALESCE(phone, '') LIKE ? OR COALESCE(email, '') LIKE ?)
@@ -294,7 +295,7 @@ export async function handleApiRequest(
           .all(session.businessId, `%${query}%`, `%${query}%`, `%${query}%`)
       : db
           .prepare(`
-            SELECT id, customer_name, phone, email, address, created_at, updated_at
+            SELECT id, customer_name, phone, email, address, gstin, state_code, created_at, updated_at
             FROM customers
             WHERE business_id = ?
             ORDER BY created_at DESC
@@ -315,6 +316,8 @@ export async function handleApiRequest(
     const phone = cleanString(body.phone, 'phone', 30, false);
     const email = cleanString(body.email, 'email', 150, false);
     const address = cleanString(body.address, 'address', 500, false);
+    const gstin = cleanString(body.gstin, 'gstin', 15, false);
+    const stateCode = cleanString(body.state_code, 'state_code', 4, false);
 
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       throw new HttpError(400, 'Please enter a valid email address');
@@ -325,13 +328,13 @@ export async function handleApiRequest(
     const db = ctx.getDb();
 
     db.prepare(`
-      INSERT INTO customers (id, business_id, customer_name, phone, email, address, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, session.businessId, customerName, phone, email, address, now, now);
+      INSERT INTO customers (id, business_id, customer_name, phone, email, address, gstin, state_code, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, session.businessId, customerName, phone, email, address, gstin ? gstin.toUpperCase() : null, stateCode, now, now);
 
     const created = db
       .prepare(`
-        SELECT id, customer_name, phone, email, address, created_at, updated_at
+        SELECT id, customer_name, phone, email, address, gstin, state_code, created_at, updated_at
         FROM customers
         WHERE id = ? AND business_id = ?
       `)
@@ -355,6 +358,8 @@ export async function handleApiRequest(
       const phone = cleanString(body.phone, 'phone', 30, false);
       const email = cleanString(body.email, 'email', 150, false);
       const address = cleanString(body.address, 'address', 500, false);
+      const gstin = cleanString(body.gstin, 'gstin', 15, false);
+      const stateCode = cleanString(body.state_code, 'state_code', 4, false);
 
       if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         throw new HttpError(400, 'Please enter a valid email address');
@@ -364,10 +369,10 @@ export async function handleApiRequest(
       const info = db
         .prepare(`
           UPDATE customers
-          SET customer_name = ?, phone = ?, email = ?, address = ?, updated_at = ?
+          SET customer_name = ?, phone = ?, email = ?, address = ?, gstin = ?, state_code = ?, updated_at = ?
           WHERE id = ? AND business_id = ?
         `)
-        .run(customerName, phone, email, address, now, customerId, session.businessId);
+        .run(customerName, phone, email, address, gstin ? gstin.toUpperCase() : null, stateCode, now, customerId, session.businessId);
 
       if (info.changes === 0) {
         throw new HttpError(404, 'Customer not found');
@@ -375,7 +380,7 @@ export async function handleApiRequest(
 
       const updated = db
         .prepare(`
-          SELECT id, customer_name, phone, email, address, created_at, updated_at
+          SELECT id, customer_name, phone, email, address, gstin, state_code, created_at, updated_at
           FROM customers
           WHERE id = ? AND business_id = ?
         `)
@@ -456,6 +461,19 @@ export async function handleApiRequest(
     assertCsrf(req, session);
     sendJson(res, 200, { ok: true, message: 'Shutting down ARVIKA backend...' });
     setTimeout(() => ctx.requestShutdown(), 150);
+    return true;
+  }
+
+  // Delegate Phase 1 business routes
+  const handledPhase1 = await handlePhase1Request({
+    ctx,
+    req,
+    res,
+    url,
+    getAuthenticatedSession,
+    assertCsrf
+  });
+  if (handledPhase1) {
     return true;
   }
 

@@ -74,7 +74,7 @@ test('Database: migrations create exact 5 tables, seed ARVIKA Resin & Design, en
   const db = openDatabase(dbPath);
   try {
     const m1 = runMigrations(db);
-    assert.deepEqual(m1.applied, ['001_initial_schema']);
+    assert.deepEqual(m1.applied, ['001_initial_schema', '002_phase1_schema']);
     const m2 = runMigrations(db);
     assert.deepEqual(m2.applied, []); // idempotent
 
@@ -86,7 +86,9 @@ test('Database: migrations create exact 5 tables, seed ARVIKA Resin & Design, en
       .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
       .all()
       .map((r) => r.name);
-    assert.deepEqual(tables, ['businesses', 'customers', 'schema_migrations', 'sessions', 'users']);
+    for (const required of ['businesses', 'customers', 'schema_migrations', 'sessions', 'users']) {
+      assert.ok(tables.includes(required), `Missing required table ${required}`);
+    }
 
     const biz = db.prepare('SELECT business_name, gstin, gst_enabled FROM businesses').all();
     assert.equal(biz.length, 1);

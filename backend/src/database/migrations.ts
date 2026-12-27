@@ -9,6 +9,17 @@ interface Migration {
   up: (db: SqliteDb) => void;
 }
 
+const DEFAULT_UNITS: Array<{ code: string; name: string }> = [
+  { code: 'PCS', name: 'Pieces' },
+  { code: 'KG', name: 'Kilograms' },
+  { code: 'GM', name: 'Grams' },
+  { code: 'MTR', name: 'Meters' },
+  { code: 'SQFT', name: 'Square Feet' },
+  { code: 'SET', name: 'Sets' },
+  { code: 'HR', name: 'Hours' },
+  { code: 'JOB', name: 'Job / Service' }
+];
+
 const MIGRATIONS: Migration[] = [
   {
     version: '001_initial_schema',
@@ -93,6 +104,258 @@ const MIGRATIONS: Migration[] = [
             created_at, updated_at
           ) VALUES (?, ?, ?, NULL, 0, ?, ?)
         `).run(crypto.randomUUID(), SEEDED_BUSINESS_NAME, 'resin_and_design', now, now);
+      }
+    }
+  },
+  {
+    version: '002_phase1_schema',
+    description: 'Add Phase 1 tables: suppliers, categories, units, items, quotations, invoices, payments, audit_logs; extend businesses and customers',
+    up: (db) => {
+      // Safe column additions on existing Phase 0 tables
+      const addColumnIfMissing = (table: string, col: string, ddl: string) => {
+        const cols = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+        if (!cols.some((c) => c.name === col)) {
+          db.exec(`ALTER TABLE ${table} ADD COLUMN ${ddl}`);
+        }
+      };
+
+      addColumnIfMissing('businesses', 'state_code', 'state_code TEXT');
+      addColumnIfMissing('businesses', 'invoice_prefix', "invoice_prefix TEXT NOT NULL DEFAULT 'INV'");
+      addColumnIfMissing('businesses', 'quotation_prefix', "quotation_prefix TEXT NOT NULL DEFAULT 'QTN'");
+      addColumnIfMissing('businesses', 'next_invoice_seq', 'next_invoice_seq INTEGER NOT NULL DEFAULT 1');
+      addColumnIfMissing('businesses', 'next_quotation_seq', 'next_quotation_seq INTEGER NOT NULL DEFAULT 1');
+      addColumnIfMissing('businesses', 'terms_and_conditions', 'terms_and_conditions TEXT');
+
+      addColumnIfMissing('customers', 'gstin', 'gstin TEXT');
+      addColumnIfMissing('customers', 'state_code', 'state_code TEXT');
+
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS suppliers (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          supplier_name TEXT NOT NULL,
+          phone TEXT,
+          email TEXT,
+          address TEXT,
+          gstin TEXT,
+          state_code TEXT,
+          notes TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT
+        );
+        CREATE INDEX IF NOT EXISTS idx_suppliers_business_name
+          ON suppliers (business_id, supplier_name);
+
+        CREATE TABLE IF NOT EXISTS categories (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          name TEXT NOT NULL,
+          description TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (business_id, name),
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT
+        );
+
+        CREATE TABLE IF NOT EXISTS units (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          code TEXT NOT NULL,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (business_id, code),
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT
+        );
+
+        CREATE TABLE IF NOT EXISTS items (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          item_type TEXT NOT NULL CHECK (item_type IN ('product', 'service')),
+          sku TEXT,
+          name TEXT NOT NULL,
+          description TEXT,
+          category_id TEXT,
+          unit_id TEXT,
+          hsn_sac TEXT,
+          unit_price_paise INTEGER NOT NULL CHECK (unit_price_paise >= 0),
+          gst_rate_bps INTEGER NOT NULL DEFAULT 0 CHECK (gst_rate_bps >= 0 AND gst_rate_bps <= 2800),
+          is_active INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT,
+          FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
+          FOREIGN KEY (unit_id) REFERENCES units(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_items_business_name
+          ON items (business_id, name);
+
+        CREATE TABLE IF NOT EXISTS quotations (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          quotation_number TEXT NOT NULL,
+          customer_id TEXT,
+          customer_name_snapshot TEXT NOT NULL,
+          customer_phone_snapshot TEXT,
+          customer_email_snapshot TEXT,
+          customer_address_snapshot TEXT,
+          customer_gstin_snapshot TEXT,
+          customer_state_code_snapshot TEXT,
+          issue_date TEXT NOT NULL,
+          valid_until TEXT,
+          status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'sent', 'accepted', 'rejected', 'converted', 'cancelled')),
+          gst_enabled_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (gst_enabled_snapshot IN (0, 1)),
+          is_interstate INTEGER NOT NULL DEFAULT 0 CHECK (is_interstate IN (0, 1)),
+          subtotal_paise INTEGER NOT NULL CHECK (subtotal_paise >= 0),
+          discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+          taxable_paise INTEGER NOT NULL CHECK (taxable_paise >= 0),
+          cgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (cgst_paise >= 0),
+          sgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (sgst_paise >= 0),
+          igst_paise INTEGER NOT NULL DEFAULT 0 CHECK (igst_paise >= 0),
+          total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+          notes TEXT,
+          terms TEXT,
+          converted_invoice_id TEXT,
+          created_by TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (business_id, quotation_number),
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT,
+          FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+          FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_quotations_business_date
+          ON quotations (business_id, issue_date DESC);
+
+        CREATE TABLE IF NOT EXISTS quotation_items (
+          id TEXT PRIMARY KEY,
+          quotation_id TEXT NOT NULL,
+          item_id TEXT,
+          item_name_snapshot TEXT NOT NULL,
+          hsn_sac_snapshot TEXT,
+          unit_code_snapshot TEXT,
+          quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+          unit_price_paise INTEGER NOT NULL CHECK (unit_price_paise >= 0),
+          discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+          gst_rate_bps INTEGER NOT NULL DEFAULT 0 CHECK (gst_rate_bps >= 0 AND gst_rate_bps <= 2800),
+          taxable_paise INTEGER NOT NULL CHECK (taxable_paise >= 0),
+          cgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (cgst_paise >= 0),
+          sgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (sgst_paise >= 0),
+          igst_paise INTEGER NOT NULL DEFAULT 0 CHECK (igst_paise >= 0),
+          line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+          FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE CASCADE,
+          FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE SET NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS invoices (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          invoice_number TEXT NOT NULL,
+          quotation_id TEXT,
+          customer_id TEXT,
+          business_name_snapshot TEXT NOT NULL,
+          business_gstin_snapshot TEXT,
+          business_address_snapshot TEXT,
+          customer_name_snapshot TEXT NOT NULL,
+          customer_phone_snapshot TEXT,
+          customer_email_snapshot TEXT,
+          customer_address_snapshot TEXT,
+          customer_gstin_snapshot TEXT,
+          customer_state_code_snapshot TEXT,
+          invoice_date TEXT NOT NULL,
+          due_date TEXT,
+          status TEXT NOT NULL DEFAULT 'unpaid' CHECK (status IN ('unpaid', 'partial', 'paid', 'cancelled')),
+          gst_enabled_snapshot INTEGER NOT NULL DEFAULT 0 CHECK (gst_enabled_snapshot IN (0, 1)),
+          is_interstate INTEGER NOT NULL DEFAULT 0 CHECK (is_interstate IN (0, 1)),
+          subtotal_paise INTEGER NOT NULL CHECK (subtotal_paise >= 0),
+          discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+          taxable_paise INTEGER NOT NULL CHECK (taxable_paise >= 0),
+          cgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (cgst_paise >= 0),
+          sgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (sgst_paise >= 0),
+          igst_paise INTEGER NOT NULL DEFAULT 0 CHECK (igst_paise >= 0),
+          total_paise INTEGER NOT NULL CHECK (total_paise >= 0),
+          amount_paid_paise INTEGER NOT NULL DEFAULT 0 CHECK (amount_paid_paise >= 0),
+          balance_due_paise INTEGER NOT NULL CHECK (balance_due_paise >= 0),
+          notes TEXT,
+          terms TEXT,
+          created_by TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          UNIQUE (business_id, invoice_number),
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT,
+          FOREIGN KEY (quotation_id) REFERENCES quotations(id) ON DELETE SET NULL,
+          FOREIGN KEY (customer_id) REFERENCES customers(id) ON DELETE SET NULL,
+          FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_invoices_business_date
+          ON invoices (business_id, invoice_date DESC);
+
+        CREATE TABLE IF NOT EXISTS invoice_items (
+          id TEXT PRIMARY KEY,
+          invoice_id TEXT NOT NULL,
+          item_id TEXT,
+          item_name_snapshot TEXT NOT NULL,
+          hsn_sac_snapshot TEXT,
+          unit_code_snapshot TEXT,
+          quantity_milli INTEGER NOT NULL CHECK (quantity_milli > 0),
+          unit_price_paise INTEGER NOT NULL CHECK (unit_price_paise >= 0),
+          discount_paise INTEGER NOT NULL DEFAULT 0 CHECK (discount_paise >= 0),
+          gst_rate_bps INTEGER NOT NULL DEFAULT 0 CHECK (gst_rate_bps >= 0 AND gst_rate_bps <= 2800),
+          taxable_paise INTEGER NOT NULL CHECK (taxable_paise >= 0),
+          cgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (cgst_paise >= 0),
+          sgst_paise INTEGER NOT NULL DEFAULT 0 CHECK (sgst_paise >= 0),
+          igst_paise INTEGER NOT NULL DEFAULT 0 CHECK (igst_paise >= 0),
+          line_total_paise INTEGER NOT NULL CHECK (line_total_paise >= 0),
+          FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE CASCADE,
+          FOREIGN KEY (item_id) REFERENCES items(id) ON DELETE SET NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS payments (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          invoice_id TEXT NOT NULL,
+          payment_date TEXT NOT NULL,
+          amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+          payment_mode TEXT NOT NULL CHECK (payment_mode IN ('cash', 'upi', 'bank_transfer', 'cheque', 'card', 'other')),
+          reference_number TEXT,
+          notes TEXT,
+          created_by TEXT,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT,
+          FOREIGN KEY (invoice_id) REFERENCES invoices(id) ON DELETE RESTRICT,
+          FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_payments_business_date
+          ON payments (business_id, payment_date DESC);
+
+        CREATE TABLE IF NOT EXISTS audit_logs (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL,
+          user_id TEXT,
+          entity_type TEXT NOT NULL,
+          entity_id TEXT NOT NULL,
+          action TEXT NOT NULL,
+          details_json TEXT,
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE RESTRICT,
+          FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_audit_logs_business_created
+          ON audit_logs (business_id, created_at DESC);
+      `);
+
+      // Seed default units for each existing business
+      const businesses = db.prepare('SELECT id FROM businesses').all() as Array<{ id: string }>;
+      const now = new Date().toISOString();
+      const insertUnit = db.prepare(`
+        INSERT OR IGNORE INTO units (id, business_id, code, name, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `);
+      for (const b of businesses) {
+        for (const u of DEFAULT_UNITS) {
+          insertUnit.run(crypto.randomUUID(), b.id, u.code, u.name, now, now);
+        }
       }
     }
   }
