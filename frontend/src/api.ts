@@ -207,6 +207,44 @@ export interface BackupEntry {
   createdAt: string;
 }
 
+export interface BrandingProfile {
+  business_id: string;
+  business_name?: string;
+  has_logo: boolean;
+  logo_mime: string | null;
+  logo_width: number | null;
+  logo_height: number | null;
+  logo_size_bytes: number | null;
+  theme_mode: 'light' | 'dark';
+  theme_source: 'logo' | 'preset' | 'manual';
+  preset_id: string;
+  generated_palette: Record<string, string> | null;
+  manual_palette: Record<string, string> | null;
+  sidebar_collapsed: boolean;
+  updated_at: string;
+}
+
+export interface DashboardResponse {
+  counts: {
+    customers: number;
+    suppliers: number;
+    items: number;
+    quotations: number;
+    invoices: number;
+    pending_quotations?: number;
+  };
+  sales: {
+    total_sales_paise: number;
+    total_collected_paise: number;
+    total_pending_paise: number;
+    total_gst_paise: number;
+  };
+  recent_invoices?: InvoiceRecord[];
+  recent_quotations?: QuotationRecord[];
+  recent_payments?: PaymentRecord[];
+  monthly_revenue?: Array<{ month: string; invoiced_paise: number; collected_paise: number }>;
+}
+
 /** Display helper only. Authoritative financial math runs in backend integer paise. */
 export function formatINR(paise: number): string {
   const neg = paise < 0;
@@ -387,11 +425,7 @@ export const api = {
     request<{ ok: boolean }>(`/api/payments/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
   // Reports
-  getDashboard: () =>
-    request<{
-      counts: { customers: number; suppliers: number; items: number; quotations: number; invoices: number };
-      sales: { total_sales_paise: number; total_collected_paise: number; total_pending_paise: number; total_gst_paise: number };
-    }>('/api/reports/dashboard'),
+  getDashboard: () => request<DashboardResponse>('/api/reports/dashboard'),
   getSalesReport: (from: string, to: string) =>
     request<{
       from: string;
@@ -417,5 +451,37 @@ export const api = {
     request<{ restored: { restoredFrom: string; safetyBackupPath: string; integrityCheck: string; customerCount: number } }>(
       '/api/backup/restore',
       { method: 'POST', body: JSON.stringify({ filename }) }
-    )
+    ),
+
+  // Branding & Theme
+  getPublicBranding: () => request<{ branding: BrandingProfile | null }>('/api/branding/public'),
+  getBranding: () => request<{ branding: BrandingProfile }>('/api/branding'),
+  updateBranding: (payload: {
+    theme_mode?: 'light' | 'dark';
+    theme_source?: 'logo' | 'preset' | 'manual';
+    preset_id?: string;
+    generated_palette?: Record<string, string> | null;
+    manual_palette?: Record<string, string> | null;
+    sidebar_collapsed?: boolean;
+  }) => request<{ branding: BrandingProfile }>('/api/branding', { method: 'PUT', body: JSON.stringify(payload) }),
+  uploadLogo: async (file: File) => {
+    const headers: Record<string, string> = {
+      'Content-Type': file.type || 'application/octet-stream'
+    };
+    if (csrfToken) {
+      headers['X-CSRF-Token'] = csrfToken;
+    }
+    const res = await fetch('/api/branding/logo', {
+      method: 'POST',
+      headers,
+      body: file,
+      credentials: 'same-origin'
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Logo upload failed (${res.status})`);
+    }
+    return data as { branding: BrandingProfile };
+  },
+  deleteLogo: () => request<{ branding: BrandingProfile }>('/api/branding/logo', { method: 'DELETE' })
 };

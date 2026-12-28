@@ -403,6 +403,42 @@ const MIGRATIONS: Migration[] = [
           ON quotation_material_estimates (quotation_id);
       `);
     }
+  },
+  {
+    version: '004_business_branding',
+    description: 'Add business_branding table for persistent logo, extracted/manual/preset theme palettes, and appearance settings',
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS business_branding (
+          id TEXT PRIMARY KEY,
+          business_id TEXT NOT NULL UNIQUE,
+          logo_filename TEXT,
+          logo_mime TEXT,
+          logo_width INTEGER,
+          logo_height INTEGER,
+          logo_size_bytes INTEGER,
+          logo_blob BLOB,
+          theme_mode TEXT NOT NULL DEFAULT 'light' CHECK (theme_mode IN ('light', 'dark')),
+          theme_source TEXT NOT NULL DEFAULT 'preset' CHECK (theme_source IN ('logo', 'preset', 'manual')),
+          preset_id TEXT NOT NULL DEFAULT 'classic',
+          generated_palette_json TEXT,
+          manual_palette_json TEXT,
+          sidebar_collapsed INTEGER NOT NULL DEFAULT 0 CHECK (sidebar_collapsed IN (0, 1)),
+          updated_at TEXT NOT NULL,
+          FOREIGN KEY (business_id) REFERENCES businesses(id) ON DELETE CASCADE
+        );
+      `);
+
+      const businesses = db.prepare('SELECT id FROM businesses').all() as Array<{ id: string }>;
+      const now = new Date().toISOString();
+      const ins = db.prepare(`
+        INSERT OR IGNORE INTO business_branding (id, business_id, theme_mode, theme_source, preset_id, sidebar_collapsed, updated_at)
+        VALUES (?, ?, 'light', 'preset', 'classic', 0, ?)
+      `);
+      for (const b of businesses) {
+        ins.run(crypto.randomUUID(), b.id, now);
+      }
+    }
   }
 ];
 

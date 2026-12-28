@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { CreditCard, FileText, Plus, Printer, Receipt, Ruler } from 'lucide-react';
 import {
   api,
   formatINR,
@@ -14,6 +15,7 @@ import {
   type QuotationRecord
 } from '../api';
 import { formatArea, SqftCalculator } from './SqftCalculator';
+import { Badge, Button, Card, EmptyState, Input, Select } from './ui/Primitives';
 
 interface DraftLine {
   item_id: string;
@@ -52,16 +54,31 @@ function measurementRecordToInput(m: CalculatedMeasurementRecord): MeasurementIn
       width_in: String(wIn)
     };
   }
-  const lFt = Number((m.length_milli_in / 12000).toFixed(3));
-  const wFt = Number((m.width_milli_in / 12000).toFixed(3));
   return {
     section_name: m.section_name,
     unit_mode: 'decimal_ft',
-    length_ft: String(lFt),
+    length_ft: String(Number((m.length_milli_in / 12000).toFixed(3))),
     length_in: '0',
-    width_ft: String(wFt),
+    width_ft: String(Number((m.width_milli_in / 12000).toFixed(3))),
     width_in: '0'
   };
+}
+
+function statusTone(status: string): 'success' | 'warning' | 'danger' | 'brand' | 'neutral' {
+  switch (status) {
+    case 'paid':
+    case 'converted':
+    case 'accepted':
+      return 'success';
+    case 'partial':
+    case 'sent':
+      return 'warning';
+    case 'cancelled':
+    case 'rejected':
+      return 'danger';
+    default:
+      return 'brand';
+  }
 }
 
 function DocumentComposer(props: {
@@ -177,29 +194,26 @@ function DocumentComposer(props: {
   }
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
+    <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">
+        <h3 className="text-base font-semibold">
           {kind === 'quotation'
             ? editingQuotation
               ? `Edit Quotation (${editingQuotation.quotation.quotation_number})`
               : 'New Quotation'
             : 'New Sales Invoice'}
-        </h2>
+        </h3>
         <div className="flex items-center gap-2">
           {kind === 'quotation' && (
-            <button
-              type="button"
-              onClick={() => setShowCalc((v) => !v)}
-              className="px-3 py-1 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium hover:bg-blue-100"
-            >
-              {showCalc ? 'Hide Square-Feet Calculator' : 'Square-Feet Calculator'}
-            </button>
+            <Button type="button" variant="secondary" size="sm" onClick={() => setShowCalc((v) => !v)}>
+              <Ruler size={14} />
+              <span>{showCalc ? 'Hide Square-Feet Calculator' : 'Square-Feet Calculator'}</span>
+            </Button>
           )}
           {editingQuotation && onCancelEdit && (
-            <button type="button" onClick={onCancelEdit} className="text-xs text-slate-600 hover:underline">
+            <Button type="button" variant="ghost" size="sm" onClick={onCancelEdit}>
               Cancel Edit
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -231,36 +245,43 @@ function DocumentComposer(props: {
       )}
 
       {kind === 'quotation' && totalAreaMilliSqft > 0 && (
-        <p className="text-xs text-blue-800 bg-blue-50 border border-blue-200 rounded px-3 py-1.5">
+        <div
+          className="text-xs rounded-lg px-3 py-2 border"
+          style={{
+            backgroundColor: 'var(--brand-primary-soft)',
+            borderColor: 'var(--brand-primary)',
+            color: 'var(--text-primary)'
+          }}
+        >
           Attached Room Measurements: <strong>{measurements.length}</strong> section(s) · Total Area:{' '}
           <strong>{formatArea(totalAreaMilliSqft)} sqft</strong>
-        </p>
+        </div>
       )}
 
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <select value={customerId} onChange={(e) => setCustomerId(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm">
+          <Select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
             <option value="">Walk-in Customer</option>
             {customers.map((c) => <option key={c.id} value={c.id}>{c.customer_name}</option>)}
-          </select>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <input placeholder="Discount (₹)" value={discountRupees} onChange={(e) => setDiscountRupees(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
+          </Select>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <Input placeholder="Discount (₹)" value={discountRupees} onChange={(e) => setDiscountRupees(e.target.value)} />
+          <Input placeholder="Notes (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </div>
 
         <div className="space-y-2">
           {lines.map((l, idx) => (
             <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
-              <select value={l.item_id} onChange={(e) => pickItem(idx, e.target.value)} className="md:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-xs">
+              <select value={l.item_id} onChange={(e) => pickItem(idx, e.target.value)} className="themed-input md:col-span-2 rounded-lg px-2 py-1.5 text-xs">
                 <option value="">Custom Item</option>
                 {items.map((it) => <option key={it.id} value={it.id}>{it.name}</option>)}
               </select>
-              <input required placeholder="Item / Work description *" value={l.item_name} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)))} className="md:col-span-3 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
-              <input placeholder="Unit" value={l.unit_code} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, unit_code: e.target.value } : x)))} className="md:col-span-1 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
-              <input required placeholder="Qty" value={l.qty} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))} className="md:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
-              <input required placeholder="Rate ₹" value={l.priceRupees} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, priceRupees: e.target.value } : x)))} className="md:col-span-2 rounded-md border border-slate-300 px-2 py-1.5 text-xs" />
+              <input required placeholder="Item / Work description *" value={l.item_name} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, item_name: e.target.value } : x)))} className="themed-input md:col-span-3 rounded-lg px-2.5 py-1.5 text-xs" />
+              <input placeholder="Unit" value={l.unit_code} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, unit_code: e.target.value } : x)))} className="themed-input md:col-span-1 rounded-lg px-2 py-1.5 text-xs" />
+              <input required placeholder="Qty" value={l.qty} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))} className="themed-input md:col-span-2 rounded-lg px-2 py-1.5 text-xs" />
+              <input required placeholder="Rate ₹" value={l.priceRupees} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, priceRupees: e.target.value } : x)))} className="themed-input md:col-span-2 rounded-lg px-2 py-1.5 text-xs" />
               {gstEnabled && (
-                <select value={l.gstPct} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, gstPct: e.target.value } : x)))} className="md:col-span-1 rounded-md border border-slate-300 px-1 py-1.5 text-xs">
+                <select value={l.gstPct} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, gstPct: e.target.value } : x)))} className="themed-input md:col-span-1 rounded-lg px-1 py-1.5 text-xs">
                   <option value="0">0%</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option>
                 </select>
               )}
@@ -268,7 +289,7 @@ function DocumentComposer(props: {
                 type="button"
                 disabled={lines.length === 1}
                 onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}
-                className="md:col-span-1 text-xs text-rose-600 hover:underline disabled:opacity-30"
+                className="md:col-span-1 text-xs text-rose-600 hover:underline disabled:opacity-30 cursor-pointer"
               >
                 Remove
               </button>
@@ -277,19 +298,20 @@ function DocumentComposer(props: {
         </div>
 
         <div className="flex gap-2">
-          <button type="button" onClick={() => setLines((p) => [...p, emptyLine()])} className="px-3 py-1.5 rounded-md border border-slate-300 text-xs hover:bg-slate-100">
-            + Add Line
-          </button>
-          <button type="submit" className="px-4 py-1.5 rounded-md bg-blue-600 text-white text-xs font-medium hover:bg-blue-700">
+          <Button type="button" variant="secondary" size="sm" onClick={() => setLines((p) => [...p, emptyLine()])}>
+            <Plus size={14} />
+            <span>Add Line</span>
+          </Button>
+          <Button type="submit" size="sm">
             {kind === 'quotation'
               ? editingQuotation
                 ? 'Update Quotation'
                 : 'Create Quotation'
               : 'Create Invoice'}
-          </button>
+          </Button>
         </div>
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -354,13 +376,15 @@ export function QuotationsView(props: {
         onError={props.onError}
         onNotice={props.onNotice}
       />
-      <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-        <h2 className="text-base font-semibold mb-3">Quotations ({props.quotations.length})</h2>
-        {props.quotations.length === 0 ? <p className="text-sm text-slate-500">No quotations yet.</p> : (
+      <Card>
+        <h3 className="text-base font-semibold mb-3">Quotations ({props.quotations.length})</h3>
+        {props.quotations.length === 0 ? (
+          <EmptyState icon={<FileText size={18} />} title="No quotations yet" description="Create a quotation above using custom items or the Square-Feet Calculator." />
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
                   <th className="py-2 pr-3">Number</th>
                   <th className="py-2 pr-3">Customer</th>
                   <th className="py-2 pr-3">Date</th>
@@ -372,19 +396,26 @@ export function QuotationsView(props: {
               </thead>
               <tbody>
                 {props.quotations.map((q) => (
-                  <tr key={q.id} className="border-b border-slate-100">
-                    <td className="py-2 pr-3 font-mono text-xs">{q.quotation_number}</td>
-                    <td className="py-2 pr-3">{q.customer_name_snapshot}</td>
-                    <td className="py-2 pr-3 text-slate-600">{q.issue_date}</td>
-                    <td className="py-2 pr-3 text-right text-xs text-slate-600">
+                  <tr key={q.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-2.5 pr-3 font-mono text-xs">{q.quotation_number}</td>
+                    <td className="py-2.5 pr-3 font-medium">{q.customer_name_snapshot}</td>
+                    <td className="py-2.5 pr-3 text-xs" style={{ color: 'var(--text-secondary)' }}>{q.issue_date}</td>
+                    <td className="py-2.5 pr-3 text-right text-xs" style={{ color: 'var(--text-secondary)' }}>
                       {q.total_area_milli_sqft ? `${formatArea(q.total_area_milli_sqft)} sqft` : '—'}
                     </td>
-                    <td className="py-2 pr-3 uppercase text-xs font-medium">{q.status}</td>
-                    <td className="py-2 pr-3 text-right font-medium">{formatINR(q.total_paise)}</td>
-                    <td className="py-2 text-right space-x-2 whitespace-nowrap">
-                      <button type="button" onClick={() => props.onPrint(q.id)} className="text-xs text-slate-700 hover:underline">Print</button>
+                    <td className="py-2.5 pr-3">
+                      <Badge tone={statusTone(q.status)}>{q.status}</Badge>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold">{formatINR(q.total_paise)}</td>
+                    <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
+                      <button type="button" onClick={() => props.onPrint(q.id)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--text-primary)' }}>
+                        <Printer size={12} />
+                        <span>Print</span>
+                      </button>
                       {q.status !== 'converted' && q.status !== 'cancelled' && (
-                        <button type="button" onClick={() => startEdit(q.id)} className="text-xs text-blue-600 hover:underline">Edit</button>
+                        <button type="button" onClick={() => startEdit(q.id)} className="text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary)' }}>
+                          Edit
+                        </button>
                       )}
                       {q.status !== 'converted' && q.status !== 'cancelled' && (
                         <button
@@ -398,7 +429,7 @@ export function QuotationsView(props: {
                               props.onError(err instanceof Error ? err.message : 'Conversion failed');
                             }
                           }}
-                          className="text-xs text-emerald-700 hover:underline"
+                          className="text-xs font-medium text-emerald-700 hover:underline cursor-pointer"
                         >
                           Convert to Invoice
                         </button>
@@ -416,7 +447,7 @@ export function QuotationsView(props: {
                               props.onError(err instanceof Error ? err.message : 'Delete failed');
                             }
                           }}
-                          className="text-xs text-rose-600 hover:underline"
+                          className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
                         >
                           Delete
                         </button>
@@ -428,7 +459,7 @@ export function QuotationsView(props: {
             </table>
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
@@ -446,13 +477,15 @@ export function InvoicesView(props: {
   return (
     <div className="space-y-5">
       <DocumentComposer kind="invoice" customers={props.customers} items={props.items} gstEnabled={props.gstEnabled} onCreated={props.onChanged} onError={props.onError} onNotice={props.onNotice} />
-      <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-        <h2 className="text-base font-semibold mb-3">Sales Invoices ({props.invoices.length})</h2>
-        {props.invoices.length === 0 ? <p className="text-sm text-slate-500">No invoices yet.</p> : (
+      <Card>
+        <h3 className="text-base font-semibold mb-3">Sales Invoices ({props.invoices.length})</h3>
+        {props.invoices.length === 0 ? (
+          <EmptyState icon={<Receipt size={18} />} title="No sales invoices yet" description="Create an invoice above or convert an existing quotation." />
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
+                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
                   <th className="py-2 pr-3">Number</th>
                   <th className="py-2 pr-3">Customer</th>
                   <th className="py-2 pr-3">Date</th>
@@ -464,15 +497,20 @@ export function InvoicesView(props: {
               </thead>
               <tbody>
                 {props.invoices.map((inv) => (
-                  <tr key={inv.id} className="border-b border-slate-100">
-                    <td className="py-2 pr-3 font-mono text-xs">{inv.invoice_number}</td>
-                    <td className="py-2 pr-3">{inv.customer_name_snapshot}</td>
-                    <td className="py-2 pr-3 text-slate-600">{inv.invoice_date}</td>
-                    <td className="py-2 pr-3 uppercase text-xs font-medium">{inv.status}</td>
-                    <td className="py-2 pr-3 text-right font-medium">{formatINR(inv.total_paise)}</td>
-                    <td className="py-2 pr-3 text-right">{formatINR(inv.balance_due_paise)}</td>
-                    <td className="py-2 text-right space-x-2 whitespace-nowrap">
-                      <button type="button" onClick={() => props.onPrint(inv.id)} className="text-xs text-blue-600 hover:underline">Print A4</button>
+                  <tr key={inv.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-2.5 pr-3 font-mono text-xs">{inv.invoice_number}</td>
+                    <td className="py-2.5 pr-3 font-medium">{inv.customer_name_snapshot}</td>
+                    <td className="py-2.5 pr-3 text-xs" style={{ color: 'var(--text-secondary)' }}>{inv.invoice_date}</td>
+                    <td className="py-2.5 pr-3">
+                      <Badge tone={statusTone(inv.status)}>{inv.status}</Badge>
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold">{formatINR(inv.total_paise)}</td>
+                    <td className="py-2.5 pr-3 text-right">{formatINR(inv.balance_due_paise)}</td>
+                    <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
+                      <button type="button" onClick={() => props.onPrint(inv.id)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary)' }}>
+                        <Printer size={12} />
+                        <span>Print A4</span>
+                      </button>
                       {inv.status !== 'cancelled' && inv.amount_paid_paise === 0 && (
                         <button
                           type="button"
@@ -486,7 +524,7 @@ export function InvoicesView(props: {
                               props.onError(err instanceof Error ? err.message : 'Cancel failed');
                             }
                           }}
-                          className="text-xs text-rose-600 hover:underline"
+                          className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
                         >
                           Cancel
                         </button>
@@ -498,7 +536,7 @@ export function InvoicesView(props: {
             </table>
           </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }
@@ -539,80 +577,88 @@ export function PaymentsView(props: {
 
   return (
     <div className="space-y-5">
-      <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-3">
-        <h2 className="text-base font-semibold">Record Payment</h2>
+      <Card className="space-y-3">
+        <h3 className="text-base font-semibold">Record Payment</h3>
         <form onSubmit={handleSave} className="grid grid-cols-1 md:grid-cols-5 gap-3">
-          <select required value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)} className="md:col-span-2 rounded-md border border-slate-300 px-3 py-2 text-sm">
-            <option value="">Select Open Invoice *</option>
-            {openInvoices.map((inv) => (
-              <option key={inv.id} value={inv.id}>
-                {inv.invoice_number} — {inv.customer_name_snapshot} (Due {formatINR(inv.balance_due_paise)})
-              </option>
-            ))}
-          </select>
-          <input required placeholder="Amount (₹) *" value={amountRupees} onChange={(e) => setAmountRupees(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <select value={mode} onChange={(e) => setMode(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm">
+          <div className="md:col-span-2">
+            <Select required value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
+              <option value="">Select Open Invoice *</option>
+              {openInvoices.map((inv) => (
+                <option key={inv.id} value={inv.id}>
+                  {inv.invoice_number} — {inv.customer_name_snapshot} (Due {formatINR(inv.balance_due_paise)})
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Input required placeholder="Amount (₹) *" value={amountRupees} onChange={(e) => setAmountRupees(e.target.value)} />
+          <Select value={mode} onChange={(e) => setMode(e.target.value)}>
             <option value="upi">UPI</option>
             <option value="cash">Cash</option>
             <option value="bank_transfer">Bank Transfer</option>
             <option value="cheque">Cheque</option>
             <option value="card">Card</option>
             <option value="other">Other</option>
-          </select>
-          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <input placeholder="Reference No. (optional)" value={ref} onChange={(e) => setRef(e.target.value)} className="md:col-span-3 rounded-md border border-slate-300 px-3 py-2 text-sm" />
-          <button type="submit" className="md:col-span-2 rounded-md bg-emerald-600 text-white py-2 text-sm font-medium hover:bg-emerald-700">
-            Save Payment
-          </button>
+          </Select>
+          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+          <div className="md:col-span-3">
+            <Input placeholder="Reference No. (optional)" value={ref} onChange={(e) => setRef(e.target.value)} />
+          </div>
+          <div className="md:col-span-2">
+            <Button type="submit" className="w-full">Save Payment</Button>
+          </div>
         </form>
-      </section>
+      </Card>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
-        <h2 className="text-base font-semibold mb-3">Payment History ({props.payments.length})</h2>
-        {props.payments.length === 0 ? <p className="text-sm text-slate-500">No payments recorded yet.</p> : (
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-left text-xs text-slate-500">
-                <th className="py-2 pr-3">Date</th>
-                <th className="py-2 pr-3">Invoice</th>
-                <th className="py-2 pr-3">Customer</th>
-                <th className="py-2 pr-3">Mode</th>
-                <th className="py-2 pr-3 text-right">Amount</th>
-                <th className="py-2 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {props.payments.map((p) => (
-                <tr key={p.id} className="border-b border-slate-100">
-                  <td className="py-2 pr-3 text-slate-600">{p.payment_date}</td>
-                  <td className="py-2 pr-3 font-mono text-xs">{p.invoice_number}</td>
-                  <td className="py-2 pr-3">{p.customer_name_snapshot}</td>
-                  <td className="py-2 pr-3 uppercase text-xs">{p.payment_mode}</td>
-                  <td className="py-2 pr-3 text-right font-medium">{formatINR(p.amount_paise)}</td>
-                  <td className="py-2 text-right">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm('Delete this payment record and recalculate invoice balance?')) return;
-                        try {
-                          await api.deletePayment(p.id);
-                          props.onNotice('Payment deleted.');
-                          await props.onChanged();
-                        } catch (err) {
-                          props.onError(err instanceof Error ? err.message : 'Delete failed');
-                        }
-                      }}
-                      className="text-xs text-rose-600 hover:underline"
-                    >
-                      Delete
-                    </button>
-                  </td>
+      <Card>
+        <h3 className="text-base font-semibold mb-3">Payment History ({props.payments.length})</h3>
+        {props.payments.length === 0 ? (
+          <EmptyState icon={<CreditCard size={18} />} title="No payments recorded" description="Select an unpaid or partial invoice above to record a payment." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
+                  <th className="py-2 pr-3">Date</th>
+                  <th className="py-2 pr-3">Invoice</th>
+                  <th className="py-2 pr-3">Customer</th>
+                  <th className="py-2 pr-3">Mode</th>
+                  <th className="py-2 pr-3 text-right">Amount</th>
+                  <th className="py-2 text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {props.payments.map((p) => (
+                  <tr key={p.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
+                    <td className="py-2.5 pr-3 text-xs" style={{ color: 'var(--text-secondary)' }}>{p.payment_date}</td>
+                    <td className="py-2.5 pr-3 font-mono text-xs">{p.invoice_number}</td>
+                    <td className="py-2.5 pr-3">{p.customer_name_snapshot}</td>
+                    <td className="py-2.5 pr-3"><Badge tone="neutral">{p.payment_mode}</Badge></td>
+                    <td className="py-2.5 pr-3 text-right font-semibold text-emerald-700">{formatINR(p.amount_paise)}</td>
+                    <td className="py-2.5 text-right">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!window.confirm('Delete this payment record and recalculate invoice balance?')) return;
+                          try {
+                            await api.deletePayment(p.id);
+                            props.onNotice('Payment deleted.');
+                            await props.onChanged();
+                          } catch (err) {
+                            props.onError(err instanceof Error ? err.message : 'Delete failed');
+                          }
+                        }}
+                        className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
-      </section>
+      </Card>
     </div>
   );
 }

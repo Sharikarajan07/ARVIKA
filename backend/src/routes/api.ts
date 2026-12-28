@@ -29,6 +29,7 @@ import {
   verifyCsrfToken
 } from '../middleware/security';
 import { handlePhase1Request } from './phase1';
+import { handleBrandingRequest } from './branding';
 
 export interface AppContext {
   getDb: () => SqliteDb;
@@ -461,6 +462,19 @@ export async function handleApiRequest(
     assertCsrf(req, session);
     sendJson(res, 200, { ok: true, message: 'Shutting down ARVIKA backend...' });
     setTimeout(() => ctx.requestShutdown(), 150);
+    return true;
+  }
+
+  // Delegate branding routes
+  const handledBranding = await handleBrandingRequest({
+    ctx,
+    req,
+    res,
+    url,
+    getAuthenticatedSession,
+    assertCsrf
+  });
+  if (handledBranding) {
     return true;
   }
 

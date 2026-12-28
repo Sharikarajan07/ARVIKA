@@ -8,5 +8,8 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "build": "vite build"
+  },
+  "dependencies": {
+    "lucide-react": "^1.96.0"
   }
 }

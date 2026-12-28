@@ -1,3 +1,4 @@
+import { Printer, X } from 'lucide-react';
 import {
   formatINR,
   type BusinessProfile,
@@ -5,20 +6,27 @@ import {
   type CalculatedMeasurementRecord,
   type DocLineItem,
   type InvoiceRecord,
+  type PaymentRecord,
   type QuotationRecord
 } from '../api';
+import { useTheme } from '../contexts/ThemeContext';
 import { formatArea } from './SqftCalculator';
 
 export function PrintDocumentModal(props: {
   kind: 'invoice' | 'quotation';
   doc: InvoiceRecord | QuotationRecord;
   items: DocLineItem[];
+  payments?: PaymentRecord[];
   measurements?: CalculatedMeasurementRecord[];
   materialEstimates?: CalculatedMaterialRecord[];
   business: BusinessProfile | null;
   onClose: () => void;
 }) {
-  const { kind, doc, items, measurements = [], materialEstimates = [], business, onClose } = props;
+  const { kind, doc, items, payments = [], measurements = [], materialEstimates = [], business, onClose } = props;
+  const { getLogoUrl, activeTokens } = useTheme();
+  const logoUrl = getLogoUrl();
+  const brandPrimary = activeTokens['--brand-primary'];
+
   const gstEnabled = doc.gst_enabled_snapshot === 1;
   const docNumber = kind === 'invoice' ? (doc as InvoiceRecord).invoice_number : (doc as QuotationRecord).quotation_number;
   const docDate = kind === 'invoice' ? (doc as InvoiceRecord).invoice_date : (doc as QuotationRecord).issue_date;
@@ -30,55 +38,74 @@ export function PrintDocumentModal(props: {
   const totalAreaMilli = kind === 'quotation' ? ((doc as QuotationRecord).total_area_milli_sqft || 0) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-start justify-center overflow-y-auto p-6 print-only-container">
-      <div className="bg-white w-full max-w-3xl rounded-xl shadow-lg p-8 space-y-6 print-only-container">
+    <div className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center overflow-y-auto p-6 print-only-container">
+      {/* Always white paper background regardless of app dark mode */}
+      <div className="bg-white text-slate-900 w-full max-w-3xl rounded-xl shadow-2xl p-8 space-y-6 print-only-container">
         <div className="flex justify-end gap-2 no-print">
           <button
             type="button"
             onClick={() => window.print()}
-            className="px-4 py-1.5 text-sm rounded-md bg-blue-600 text-white hover:bg-blue-700"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg text-white cursor-pointer"
+            style={{ backgroundColor: brandPrimary }}
           >
-            Print A4
+            <Printer size={15} />
+            <span>Print A4</span>
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 text-sm rounded-md border border-slate-300 hover:bg-slate-100"
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
           >
-            Close
+            <X size={15} />
+            <span>Close</span>
           </button>
         </div>
 
-        <div className="flex justify-between items-start border-b border-slate-300 pb-4">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">{bizName}</h2>
-            {bizAddr && <p className="text-xs text-slate-600 mt-1">{bizAddr}</p>}
-            {business?.phone && <p className="text-xs text-slate-600">Phone: {business.phone}</p>}
-            {gstEnabled && bizGstin && <p className="text-xs font-medium text-slate-800 mt-1">GSTIN: {bizGstin}</p>}
+        {/* Branded A4 Document Header */}
+        <div className="flex justify-between items-start border-b-2 pb-4" style={{ borderColor: brandPrimary }}>
+          <div className="flex items-start gap-3.5">
+            {logoUrl && (
+              <div className="w-16 h-16 rounded-lg border border-slate-200 p-1 flex items-center justify-center bg-white shrink-0">
+                <img src={logoUrl} alt={bizName} className="max-w-full max-h-full object-contain" />
+              </div>
+            )}
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">{bizName}</h2>
+              {bizAddr && <p className="text-xs text-slate-600 mt-0.5 max-w-sm">{bizAddr}</p>}
+              {business?.phone && <p className="text-xs text-slate-600">Phone: {business.phone}</p>}
+              {business?.email && <p className="text-xs text-slate-600">Email: {business.email}</p>}
+              {gstEnabled && bizGstin && (
+                <p className="text-xs font-semibold text-slate-800 mt-1">GSTIN: {bizGstin}</p>
+              )}
+            </div>
           </div>
+
           <div className="text-right">
-            <h3 className="text-lg font-semibold uppercase tracking-wide text-slate-800">
+            <h3
+              className="text-lg font-bold uppercase tracking-wider"
+              style={{ color: brandPrimary }}
+            >
               {kind === 'invoice' ? (gstEnabled ? 'Tax Invoice' : 'Invoice') : 'Quotation'}
             </h3>
-            <p className="text-sm font-mono mt-1">{docNumber}</p>
+            <p className="text-sm font-mono font-semibold mt-1">{docNumber}</p>
             <p className="text-xs text-slate-600">Date: {docDate}</p>
-            <p className="text-xs uppercase font-medium text-slate-700 mt-1">Status: {doc.status}</p>
+            <p className="text-xs uppercase font-semibold text-slate-700 mt-1">Status: {doc.status}</p>
           </div>
         </div>
 
-        <div className="text-sm">
-          <p className="text-xs uppercase tracking-wide text-slate-500">Bill To</p>
-          <p className="font-semibold text-slate-900">{doc.customer_name_snapshot}</p>
+        <div className="text-sm bg-slate-50 border border-slate-200 rounded-lg p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Bill To</p>
+          <p className="font-semibold text-slate-900 mt-0.5">{doc.customer_name_snapshot}</p>
           {doc.customer_address_snapshot && <p className="text-xs text-slate-600">{doc.customer_address_snapshot}</p>}
           {doc.customer_phone_snapshot && <p className="text-xs text-slate-600">Phone: {doc.customer_phone_snapshot}</p>}
           {gstEnabled && doc.customer_gstin_snapshot && (
-            <p className="text-xs text-slate-700">Customer GSTIN: {doc.customer_gstin_snapshot}</p>
+            <p className="text-xs text-slate-700 mt-0.5">Customer GSTIN: {doc.customer_gstin_snapshot}</p>
           )}
         </div>
 
         {kind === 'quotation' && measurements.length > 0 && (
           <div className="space-y-1.5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-600">Area Measurements</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-700">Area Measurements</p>
             <table className="w-full text-xs border-collapse border border-slate-300">
               <thead>
                 <tr className="bg-slate-100">
@@ -134,7 +161,7 @@ export function PrintDocumentModal(props: {
         </table>
 
         <div className="flex justify-end">
-          <div className="w-64 text-xs space-y-1">
+          <div className="w-72 text-xs space-y-1.5 border border-slate-200 rounded-lg p-3 bg-slate-50">
             <div className="flex justify-between"><span>Subtotal</span><span>{formatINR(doc.subtotal_paise)}</span></div>
             {doc.discount_paise > 0 && (
               <div className="flex justify-between"><span>Discount</span><span>-{formatINR(doc.discount_paise)}</span></div>
@@ -148,13 +175,13 @@ export function PrintDocumentModal(props: {
             {gstEnabled && doc.igst_paise > 0 && (
               <div className="flex justify-between"><span>IGST</span><span>{formatINR(doc.igst_paise)}</span></div>
             )}
-            <div className="flex justify-between text-sm font-bold border-t border-slate-300 pt-1.5">
+            <div className="flex justify-between text-sm font-bold border-t border-slate-300 pt-1.5" style={{ color: brandPrimary }}>
               <span>Grand Total</span><span>{formatINR(doc.total_paise)}</span>
             </div>
             {kind === 'invoice' && (
               <>
                 <div className="flex justify-between text-slate-600">
-                  <span>Paid</span><span>{formatINR((doc as InvoiceRecord).amount_paid_paise)}</span>
+                  <span>Amount Paid</span><span>{formatINR((doc as InvoiceRecord).amount_paid_paise)}</span>
                 </div>
                 <div className="flex justify-between font-semibold">
                   <span>Balance Due</span><span>{formatINR((doc as InvoiceRecord).balance_due_paise)}</span>
@@ -163,6 +190,20 @@ export function PrintDocumentModal(props: {
             )}
           </div>
         </div>
+
+        {kind === 'invoice' && payments.length > 0 && (
+          <div className="border-t border-slate-200 pt-3 text-xs text-slate-700 space-y-1">
+            <p className="font-semibold">Payment History</p>
+            <ul className="space-y-0.5">
+              {payments.map((p) => (
+                <li key={p.id}>
+                  {p.payment_date} · {p.payment_mode.toUpperCase()} · {formatINR(p.amount_paise)}
+                  {p.reference_number ? ` (Ref: ${p.reference_number})` : ''}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {kind === 'quotation' && materialEstimates.length > 0 && (
           <div className="border-t border-slate-200 pt-3 text-xs text-slate-600">
@@ -180,7 +221,7 @@ export function PrintDocumentModal(props: {
         {(doc.notes || doc.terms) && (
           <div className="border-t border-slate-200 pt-3 text-xs text-slate-600 space-y-1">
             {doc.notes && <p><strong>Notes:</strong> {doc.notes}</p>}
-            {doc.terms && <p><strong>Terms:</strong> {doc.terms}</p>}
+            {doc.terms && <p><strong>Terms &amp; Conditions:</strong> {doc.terms}</p>}
           </div>
         )}
       </div>

@@ -1,0 +1,58 @@
+:root {
+  --brand-primary: #2563eb;
+  --brand-primary-hover: #1d4ed8;
+  --brand-primary-fg: #ffffff;
+  --brand-primary-soft: rgba(37, 99, 235, 0.1);
+  --brand-secondary: #1e40af;
+  --brand-accent: #0ea5e9;
+  --app-background: #f4f6fa;
+  --surface-background: #ffffff;
+  --surface-muted: #f8fafc;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --border-color: #e2e8f0;
+  --sidebar-background: #0f172a;
+  --sidebar-surface: rgba(255, 255, 255, 0.08);
+  --sidebar-text: #ffffff;
+  --sidebar-muted: #94a3b8;
+  --sidebar-active-bg: #2563eb;
+  --sidebar-active-text: #ffffff;
+}
+
+body {
+  background-color: var(--app-background);
+  color: var(--text-primary);
+  font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.themed-surface {
+  background-color: var(--surface-background);
+  color: var(--text-primary);
+  border-color: var(--border-color);
+}
+
+.themed-muted {
+  background-color: var(--surface-muted);
+  border-color: var(--border-color);
+}
+
+.themed-input {
+  background-color: var(--surface-background);
+  color: var(--text-primary);
+  border: 1px solid var(--border-color);
+}
+
+.themed-input:focus {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: -1px;
+}
+
+.themed-btn-primary {
+  background-color: var(--brand-primary);
+  color: var(--brand-primary-fg);
+}
+
+.themed-btn-primary:hover:not(:disabled) {
+  background-color: var(--brand-primary-hover);
+}

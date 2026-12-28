@@ -1,12 +1,15 @@
 @import "tailwindcss";
+@import "./styles/theme.css";
 
 @media print {
   @page {
     size: A4 portrait;
     margin: 12mm;
   }
+  html,
   body {
     background: #ffffff !important;
+    color: #0f172a !important;
   }
   .no-print {
     display: none !important;
@@ -15,8 +18,10 @@
     position: static !important;
     inset: auto !important;
     background: #ffffff !important;
+    color: #0f172a !important;
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
+    max-width: 100% !important;
   }
 }

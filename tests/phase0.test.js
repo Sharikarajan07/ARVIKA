@@ -77,6 +77,7 @@ test('Database: migrations create exact 5 tables, seed ARVIKA Resin & Design, en
     assert.ok(m1.applied.includes('001_initial_schema'));
     assert.ok(m1.applied.includes('002_phase1_schema'));
     assert.ok(m1.applied.includes('003_phase1_sqft_calculator'));
+    assert.ok(m1.applied.includes('004_business_branding'));
     const m2 = runMigrations(db);
     assert.deepEqual(m2.applied, []); // idempotent
 
@@ -159,6 +160,7 @@ test('HTTP Server: security, auth lifecycle, customer CRUD, business isolation, 
         dataDir: dir,
         dbPath,
         backupsDir,
+        logosDir: path.join(dir, 'logos'),
         lockFilePath: path.join(dir, 'arvika.lock')
       },
       version: '0.1.0',

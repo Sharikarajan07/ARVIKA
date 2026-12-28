@@ -6,6 +6,7 @@ export interface AppPaths {
   dataDir: string;
   dbPath: string;
   backupsDir: string;
+  logosDir: string;
   lockFilePath: string;
 }
 
@@ -20,13 +21,16 @@ export function resolveAppPaths(): AppPaths {
       );
 
   const backupsDir = path.join(baseDir, 'backups');
+  const logosDir = path.join(baseDir, 'logos');
   fs.mkdirSync(baseDir, { recursive: true });
   fs.mkdirSync(backupsDir, { recursive: true });
+  fs.mkdirSync(logosDir, { recursive: true });
 
   return {
     dataDir: baseDir,
     dbPath: path.join(baseDir, 'arvika.db'),
     backupsDir,
+    logosDir,
     lockFilePath: path.join(baseDir, 'arvika.lock')
   };
 }

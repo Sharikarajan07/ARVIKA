@@ -1267,7 +1267,66 @@ export async function handlePhase1Request(params: {
       `)
       .get(session.businessId) as Record<string, number>;
 
-    sendJson(res, 200, { counts, sales });
+    const pendingQuotations = (
+      db
+        .prepare("SELECT COUNT(*) AS cnt FROM quotations WHERE business_id = ? AND status IN ('draft', 'sent', 'accepted')")
+        .get(session.businessId) as { cnt: number }
+    ).cnt;
+
+    const recentInvoices = db
+      .prepare(`
+        SELECT id, invoice_number, customer_name_snapshot, invoice_date, status, total_paise, balance_due_paise
+        FROM invoices
+        WHERE business_id = ?
+        ORDER BY invoice_date DESC, created_at DESC
+        LIMIT 5
+      `)
+      .all(session.businessId);
+
+    const recentQuotations = db
+      .prepare(`
+        SELECT id, quotation_number, customer_name_snapshot, issue_date, status, total_paise
+        FROM quotations
+        WHERE business_id = ?
+        ORDER BY issue_date DESC, created_at DESC
+        LIMIT 5
+      `)
+      .all(session.businessId);
+
+    const recentPayments = db
+      .prepare(`
+        SELECT p.id, p.payment_date, p.amount_paise, p.payment_mode, i.invoice_number, i.customer_name_snapshot
+        FROM payments p
+        JOIN invoices i ON i.id = p.invoice_id
+        WHERE p.business_id = ?
+        ORDER BY p.payment_date DESC, p.created_at DESC
+        LIMIT 5
+      `)
+      .all(session.businessId);
+
+    const monthlyRevenue = db
+      .prepare(`
+        SELECT
+          substr(invoice_date, 1, 7) AS month,
+          COALESCE(SUM(total_paise), 0) AS invoiced_paise,
+          COALESCE(SUM(amount_paid_paise), 0) AS collected_paise
+        FROM invoices
+        WHERE business_id = ? AND status != 'cancelled'
+        GROUP BY substr(invoice_date, 1, 7)
+        ORDER BY month DESC
+        LIMIT 6
+      `)
+      .all(session.businessId)
+      .reverse();
+
+    sendJson(res, 200, {
+      counts: { ...counts, pending_quotations: pendingQuotations },
+      sales,
+      recent_invoices: recentInvoices,
+      recent_quotations: recentQuotations,
+      recent_payments: recentPayments,
+      monthly_revenue: monthlyRevenue
+    });
     return true;
   }
 

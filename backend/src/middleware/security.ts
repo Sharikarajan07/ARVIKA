@@ -117,3 +117,36 @@ export function sendJson(
   });
   res.end(body);
 }
+
+export function readBinaryBody(req: http.IncomingMessage, maxBytes: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+
+    req.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        settled = true;
+        reject(new HttpError(413, 'Uploaded file exceeds maximum allowed size'));
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+
+    req.on('end', () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    });
+
+    req.on('error', () => {
+      if (!settled) {
+        settled = true;
+        reject(new HttpError(400, 'Failed to read uploaded file'));
+      }
+    });
+  });
+}

@@ -101,7 +101,7 @@ test('Phase 1 API: business/GST rules, catalog, quotation->invoice snapshot, pay
     ctx: {
       getDb: () => db,
       setDb: (n) => { db = n; },
-      paths: { dataDir: dir, dbPath, backupsDir, lockFilePath: path.join(dir, 'arvika.lock') },
+      paths: { dataDir: dir, dbPath, backupsDir, logosDir: path.join(dir, 'logos'), lockFilePath: path.join(dir, 'arvika.lock') },
       version: '0.1.0',
       startedAt: Date.now(),
       rateLimiter: new LoginRateLimiter(10, 60_000),
