@@ -104,6 +104,11 @@ export function createAppServer(options: {
       }
 
       if (method === 'GET' || method === 'HEAD') {
+        if (url.pathname === '/favicon.ico') {
+          res.writeHead(204);
+          res.end();
+          return;
+        }
         if (serveStaticFile(res, staticDir, url.pathname)) {
           return;
         }

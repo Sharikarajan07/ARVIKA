@@ -81,10 +81,14 @@ export function ThemeProvider(props: { children: ReactNode }) {
   }, []);
 
   const refreshAuthBranding = useCallback(async () => {
-    const res = await api.getBranding();
-    setBranding(res.branding);
-    setPreviewOverride(null);
-    setLogoVersion(Date.now());
+    try {
+      const res = await api.getBranding();
+      setBranding(res.branding);
+      setPreviewOverride(null);
+      setLogoVersion(Date.now());
+    } catch {
+      // Fall back silently to current branding if endpoint unavailable
+    }
   }, []);
 
   useEffect(() => {
@@ -112,11 +116,14 @@ export function ThemeProvider(props: { children: ReactNode }) {
   const toggleThemeMode = useCallback(
     async (authenticated: boolean) => {
       const nextMode: ThemeMode = themeMode === 'light' ? 'dark' : 'light';
+      setBranding((prev) => (prev ? { ...prev, theme_mode: nextMode } : prev));
       if (authenticated) {
-        const res = await api.updateBranding({ theme_mode: nextMode });
-        setBranding(res.branding);
-      } else {
-        setBranding((prev) => (prev ? { ...prev, theme_mode: nextMode } : prev));
+        try {
+          const res = await api.updateBranding({ theme_mode: nextMode });
+          setBranding(res.branding);
+        } catch {
+          // Keep optimistic local toggle if request fails
+        }
       }
     },
     [themeMode]
@@ -125,11 +132,14 @@ export function ThemeProvider(props: { children: ReactNode }) {
   const toggleSidebarCollapsed = useCallback(
     async (authenticated: boolean) => {
       const nextVal = !sidebarCollapsed;
+      setBranding((prev) => (prev ? { ...prev, sidebar_collapsed: nextVal } : prev));
       if (authenticated) {
-        const res = await api.updateBranding({ sidebar_collapsed: nextVal });
-        setBranding(res.branding);
-      } else {
-        setBranding((prev) => (prev ? { ...prev, sidebar_collapsed: nextVal } : prev));
+        try {
+          const res = await api.updateBranding({ sidebar_collapsed: nextVal });
+          setBranding(res.branding);
+        } catch {
+          // Keep optimistic local toggle if request fails
+        }
       }
     },
     [sidebarCollapsed]
