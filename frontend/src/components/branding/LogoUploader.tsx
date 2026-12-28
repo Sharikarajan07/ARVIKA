@@ -18,7 +18,8 @@ export function LogoUploader(props: {
     e.target.value = '';
     props.onError('');
 
-    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    const allowed = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
+    if (file.type && !allowed.includes(file.type.toLowerCase())) {
       props.onError('Please select a valid PNG, JPG, or WebP image.');
       return;
     }

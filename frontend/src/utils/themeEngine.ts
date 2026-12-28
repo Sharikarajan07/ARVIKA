@@ -285,33 +285,55 @@ export function extractPaletteFromRgba(rgba: Uint8ClampedArray | Uint8Array): Br
 }
 
 export async function extractColorsFromImageFile(file: File): Promise<BrandPaletteInput> {
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Unable to decode image file for color analysis'));
-      el.src = url;
-    });
-
-    const maxDim = 96;
-    const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
-    const width = Math.max(1, Math.round(img.width * scale));
-    const height = Math.max(1, Math.round(img.height * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('Canvas 2D context unavailable');
-    }
-    ctx.drawImage(img, 0, 0, width, height);
-    const data = ctx.getImageData(0, 0, width, height).data;
-    return extractPaletteFromRgba(data);
-  } finally {
-    URL.revokeObjectURL(url);
+  const maxDim = 96;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    throw new Error('Canvas 2D context unavailable');
   }
+
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(file);
+      try {
+        const scale = Math.min(1, maxDim / Math.max(bitmap.width || 1, bitmap.height || 1));
+        const width = Math.max(1, Math.round(bitmap.width * scale));
+        const height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas.width = width;
+        canvas.height = height;
+        ctx.drawImage(bitmap, 0, 0, width, height);
+        const data = ctx.getImageData(0, 0, width, height).data;
+        return extractPaletteFromRgba(data);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      // Fall through to FileReader data-URL decoding below
+    }
+  }
+
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Unable to read image file'));
+    reader.readAsDataURL(file);
+  });
+
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error('Unable to decode image file for color analysis'));
+    el.src = dataUrl;
+  });
+
+  const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+  const width = Math.max(1, Math.round(img.width * scale));
+  const height = Math.max(1, Math.round(img.height * scale));
+  canvas.width = width;
+  canvas.height = height;
+  ctx.drawImage(img, 0, 0, width, height);
+  const data = ctx.getImageData(0, 0, width, height).data;
+  return extractPaletteFromRgba(data);
 }
 
 export interface ThemeCssVariables {

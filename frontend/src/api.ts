@@ -465,8 +465,16 @@ export const api = {
     sidebar_collapsed?: boolean;
   }) => request<{ branding: BrandingProfile }>('/api/branding', { method: 'PUT', body: JSON.stringify(payload) }),
   uploadLogo: async (file: File) => {
+    let contentType = file.type;
+    if (!contentType) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.png')) contentType = 'image/png';
+      else if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) contentType = 'image/jpeg';
+      else if (lower.endsWith('.webp')) contentType = 'image/webp';
+      else contentType = 'application/octet-stream';
+    }
     const headers: Record<string, string> = {
-      'Content-Type': file.type || 'application/octet-stream'
+      'Content-Type': contentType
     };
     if (csrfToken) {
       headers['X-CSRF-Token'] = csrfToken;
