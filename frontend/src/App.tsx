@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { Moon, Sun } from 'lucide-react';
 import {
   api,
   type BackupEntry,
@@ -26,18 +25,20 @@ import { DashboardView } from './components/DashboardView';
 import { InvoicesView, PaymentsView, QuotationsView } from './components/DocumentPages';
 import { PrintDocumentModal } from './components/PrintDocumentModal';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
-import { Button, Card, Input } from './components/ui/Primitives';
+import { AuthPage } from './components/AuthPage';
+import { Card } from './components/ui/Primitives';
 
 type AuthScreen = 'loading' | 'setup' | 'login' | 'app' | 'stopped';
 
 export default function App() {
-  const { refreshAuthBranding, refreshPublicBranding, themeMode, toggleThemeMode, getLogoUrl } = useTheme();
+  const { refreshAuthBranding, refreshPublicBranding } = useTheme();
   const [screen, setScreen] = useState<AuthScreen>('loading');
   const [tab, setTab] = useState<NavTab>('dashboard');
   const [businessName, setBusinessName] = useState('ARVIKA Resin & Design');
   const [user, setUser] = useState<UserInfo | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
 
   // Auth forms
   const [username, setUsername] = useState('');
@@ -133,6 +134,7 @@ export default function App() {
     e.preventDefault();
     setError('');
     setNotice('');
+    setAuthSubmitting(true);
     try {
       await api.setupAdmin({ username, password, confirmPassword });
       setPassword('');
@@ -141,6 +143,8 @@ export default function App() {
       setScreen('login');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Setup failed');
+    } finally {
+      setAuthSubmitting(false);
     }
   }
 
@@ -148,6 +152,7 @@ export default function App() {
     e.preventDefault();
     setError('');
     setNotice('');
+    setAuthSubmitting(true);
     try {
       const loggedIn = await api.login({ username, password });
       setUser(loggedIn);
@@ -156,6 +161,8 @@ export default function App() {
       await Promise.all([loadAllData(), refreshAuthBranding()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Login failed');
+    } finally {
+      setAuthSubmitting(false);
     }
   }
 
@@ -226,73 +233,21 @@ export default function App() {
   }
 
   if (screen === 'setup' || screen === 'login') {
-    const logoUrl = getLogoUrl();
     return (
-      <div className="min-h-screen flex flex-col justify-center items-center p-4 relative">
-        <button
-          type="button"
-          onClick={() => toggleThemeMode(false)}
-          title={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-          className="absolute top-4 right-4 p-2 rounded-lg border cursor-pointer"
-          style={{
-            backgroundColor: 'var(--surface-background)',
-            borderColor: 'var(--border-color)',
-            color: 'var(--text-primary)'
-          }}
-        >
-          {themeMode === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-        </button>
-
-        <div className="max-w-md w-full space-y-5">
-          <div className="flex flex-col items-center text-center gap-2">
-            {logoUrl ? (
-              <div className="w-16 h-16 rounded-2xl border bg-white p-1.5 flex items-center justify-center shadow-xs" style={{ borderColor: 'var(--border-color)' }}>
-                <img src={logoUrl} alt={businessName} className="max-w-full max-h-full object-contain" />
-              </div>
-            ) : (
-              <div
-                className="w-12 h-12 rounded-2xl flex items-center justify-center font-bold text-xl shadow-xs"
-                style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
-              >
-                A
-              </div>
-            )}
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight">ARVIKA</h1>
-              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                {businessName} · Local Business Management
-              </p>
-            </div>
-          </div>
-
-          {error && (
-            <div className="rounded-lg bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-sm text-rose-600">
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2.5 text-sm text-emerald-700">
-              {notice}
-            </div>
-          )}
-
-          <Card>
-            <h2 className="text-base font-semibold mb-4">
-              {screen === 'setup' ? 'First-Run Administrator Setup' : 'Sign In to Workspace'}
-            </h2>
-            <form onSubmit={screen === 'setup' ? handleSetup : handleLogin} className="space-y-3">
-              <Input required label="Username" placeholder="admin" value={username} onChange={(e) => setUsername(e.target.value)} />
-              <Input required label="Password" type="password" minLength={screen === 'setup' ? 8 : 1} value={password} onChange={(e) => setPassword(e.target.value)} />
-              {screen === 'setup' && (
-                <Input required label="Confirm Password" type="password" minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
-              )}
-              <Button type="submit" className="w-full mt-2">
-                {screen === 'setup' ? 'Create Administrator Account' : 'Sign In'}
-              </Button>
-            </form>
-          </Card>
-        </div>
-      </div>
+      <AuthPage
+        mode={screen}
+        businessName={businessName}
+        username={username}
+        password={password}
+        confirmPassword={confirmPassword}
+        error={error}
+        notice={notice}
+        submitting={authSubmitting}
+        onUsernameChange={setUsername}
+        onPasswordChange={setPassword}
+        onConfirmPasswordChange={setConfirmPassword}
+        onSubmit={screen === 'setup' ? handleSetup : handleLogin}
+      />
     );
   }
 
