@@ -41,12 +41,7 @@ export function Button(
   let style: Record<string, string> | undefined;
 
   if (variant === 'secondary') {
-    variantClasses = 'border hover:opacity-90';
-    style = {
-      backgroundColor: 'var(--surface-background)',
-      color: 'var(--text-primary)',
-      borderColor: 'var(--border-color)'
-    };
+    variantClasses = 'themed-btn-secondary';
   } else if (variant === 'danger') {
     variantClasses = 'text-white hover:opacity-90';
     style = {

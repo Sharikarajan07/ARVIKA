@@ -70,14 +70,10 @@ export function AuthPage(props: {
           color: 'var(--sidebar-text)'
         }}
       >
-        {/* Subtle brand radial glow */}
+        {/* Subtle Top Gold Architectural Accent Line */}
         <div
-          className="pointer-events-none absolute -top-28 -left-28 w-96 h-96 rounded-full opacity-20 blur-3xl"
+          className="pointer-events-none absolute top-0 left-0 right-0 h-1"
           style={{ backgroundColor: lightTokens['--brand-primary'] }}
-        />
-        <div
-          className="pointer-events-none absolute -bottom-28 -right-20 w-80 h-80 rounded-full opacity-15 blur-3xl"
-          style={{ backgroundColor: lightTokens['--brand-accent'] }}
         />
 
         {/* Top Brand Identity */}

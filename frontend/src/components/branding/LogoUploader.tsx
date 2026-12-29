@@ -34,7 +34,7 @@ export function LogoUploader(props: {
     try {
       const res = await uploadBusinessLogo(file);
       props.onSuccess(
-        `Logo uploaded (${res.branding.logo_width}×${res.branding.logo_height}px) and theme colors extracted (${res.extracted.primary} / ${res.extracted.secondary}).`
+        `Logo uploaded (${res.branding.logo_width}×${res.branding.logo_height}px). Extracted Primary ${res.extracted.primary} & Secondary ${res.extracted.secondary} — review the preview below and click Apply & Save Logo Theme.`
       );
     } catch (err) {
       props.onError(err instanceof Error ? err.message : 'Logo upload failed');

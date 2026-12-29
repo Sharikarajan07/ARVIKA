@@ -150,30 +150,47 @@ test('Color extraction & dynamic theme engine: gold+turquoise+navy logo, light/d
   assert.ok(greenHsl.h >= 110 && greenHsl.h <= 170, `Expected green hue, got ${greenHsl.h}`);
   assert.equal(THEME_PRESETS.length, 7);
 
-  // 4. Verify ARVIKA Gold & Navy recommended starting preset in both Light & Dark modes
+  // 4. Verify ARVIKA Luxury Gold & Black initial brand palette in both Light & Dark modes
   const heritage = THEME_PRESETS.find((p) => p.id === 'arvika-heritage');
-  assert.ok(heritage, 'ARVIKA Gold & Navy preset must exist');
+  assert.ok(heritage, 'ARVIKA Gold & Luxury Black preset must exist');
   const hLight = buildThemeTokens(heritage.palette, 'light');
   const hDark = buildThemeTokens(heritage.palette, 'dark');
 
-  assert.equal(hLight['--brand-primary'], '#d4a43a');
-  assert.equal(hLight['--brand-secondary'], '#087f91');
-  assert.equal(hLight['--sidebar-background'], '#101827');
-  assert.equal(hLight['--app-background'], '#f5f2ea');
+  assert.equal(hLight['--brand-primary'], '#d6a747');
+  assert.equal(hLight['--brand-secondary'], '#087f8c');
+  assert.equal(hLight['--brand-champagne'], '#f4e5bf');
+  assert.equal(hLight['--sidebar-background'], '#11151d');
+  assert.equal(hLight['--app-background'], '#f5f3ed');
   assert.equal(hLight['--surface-background'], '#ffffff');
-  assert.equal(hLight['--text-primary'], '#101827');
+  assert.equal(hLight['--text-primary'], '#0b0d12');
+  assert.equal(hLight['--btn-secondary-bg'], '#ffffff');
+  assert.equal(hLight['--btn-secondary-fg'], '#0b0d12');
 
-  assert.equal(hDark['--brand-primary'], '#d4a43a');
-  assert.equal(hDark['--brand-secondary'], '#087f91');
-  assert.equal(hDark['--sidebar-background'], '#101827');
-  assert.equal(hDark['--header-background'], '#101827');
-  assert.equal(hDark['--app-background'], '#0b1220');
-  assert.equal(hDark['--surface-background'], '#172438');
-  assert.equal(hDark['--text-primary'], '#f5f2ea');
-  assert.equal(hDark['--text-secondary'], '#c7d0d9');
+  assert.equal(hDark['--brand-primary'], '#d6a747');
+  assert.equal(hDark['--brand-secondary'], '#087f8c');
+  assert.equal(hDark['--sidebar-background'], '#11151d');
+  assert.equal(hDark['--header-background'], '#11151d');
+  assert.equal(hDark['--app-background'], '#0b0d12');
+  assert.equal(hDark['--surface-background'], '#17212b');
+  assert.equal(hDark['--text-primary'], '#f5f3ed');
+  assert.equal(hDark['--text-secondary'], '#b8c2cc');
+  assert.equal(hDark['--btn-secondary-bg'], '#17212b');
   assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--text-primary']) >= 4.5);
   assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--brand-secondary-text']) >= 4.5);
   assert.ok(getContrastRatio(hLight['--surface-background'], hLight['--brand-primary-text']) >= 4.5);
+
+  // 5. Large near-black luxury logo background must never override gold/turquoise accents
+  const blackBgLogo = makeRgba([
+    { r: 11, g: 13, b: 18, a: 255, count: 1400 },   // Large #0B0D12 luxury black field
+    { r: 214, g: 167, b: 71, a: 255, count: 160 },  // #D6A747 metallic gold emblem
+    { r: 8, g: 127, b: 140, a: 255, count: 110 },   // #087F8C ocean turquoise resin wave
+    { r: 244, g: 229, b: 191, a: 255, count: 80 }   // #F4E5BF champagne highlight
+  ]);
+  const blackLogoPalette = extractPaletteFromRgba(blackBgLogo);
+  const bpHsl = rgbToHsl(hexToRgb(blackLogoPalette.primary));
+  const bsHsl = rgbToHsl(hexToRgb(blackLogoPalette.secondary));
+  assert.ok(bpHsl.h >= 25 && bpHsl.h <= 60, `Expected gold primary even on black logo background, got ${blackLogoPalette.primary}`);
+  assert.ok(bsHsl.h >= 165 && bsHsl.h <= 215, `Expected turquoise secondary even on black logo background, got ${blackLogoPalette.secondary}`);
 });
 
 test('Image validation: PNG/JPG/WebP accepted; executables, bad dimensions, MIME mismatches rejected', () => {

@@ -1,20 +1,28 @@
 import { useState } from 'react';
-import { Check, Moon, Palette, RefreshCw, RotateCcw, Save, Sun } from 'lucide-react';
+import { Check, Moon, Palette, RefreshCw, RotateCcw, Save, Sparkles, Sun, X } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
-import { normalizeHex, THEME_PRESETS, type BrandPaletteInput, type ThemeMode, type ThemeSource } from '../../utils/themeEngine';
-import { Button, Card } from '../ui/Primitives';
+import {
+  normalizeHex,
+  THEME_PRESETS,
+  type BrandPaletteInput,
+  type ThemeMode,
+  type ThemeSource
+} from '../../utils/themeEngine';
+import { Badge, Button, Card } from '../ui/Primitives';
 
 const COLOR_FIELDS: Array<{ key: keyof BrandPaletteInput; label: string }> = [
-  { key: 'primary', label: 'Primary Brand' },
-  { key: 'secondary', label: 'Secondary Brand' },
-  { key: 'accent', label: 'Accent' },
+  { key: 'primary', label: 'Primary Gold / Brand' },
+  { key: 'secondary', label: 'Secondary Turquoise' },
+  { key: 'accent', label: 'Accent Highlight' },
   { key: 'dark', label: 'Dark / Sidebar' },
+  { key: 'light', label: 'Light Background Tint' },
+  { key: 'neutral', label: 'Muted / Neutral' },
   { key: 'background', label: 'Page Background' },
   { key: 'surface', label: 'Card Surface' },
   { key: 'text', label: 'Text Color' }
 ];
 
-const EXTRACTED_ROLES: Array<{ key: string; label: string }> = [
+const EXTRACTED_ROLES: Array<{ key: keyof BrandPaletteInput; label: string }> = [
   { key: 'primary', label: 'Primary' },
   { key: 'secondary', label: 'Secondary' },
   { key: 'accent', label: 'Accent' },
@@ -30,9 +38,12 @@ export function ThemeCustomizer(props: {
   const {
     branding,
     previewOverride,
+    pendingExtracted,
     activePalette,
     themeMode,
     setPreview,
+    dismissPendingExtracted,
+    applyExtractedPalette,
     saveThemeChanges,
     regenerateThemeFromLogo
   } = useTheme();
@@ -42,19 +53,22 @@ export function ThemeCustomizer(props: {
   const currentSource: ThemeSource = previewOverride?.theme_source ?? branding?.theme_source ?? 'preset';
   const currentPreset: string = previewOverride?.preset_id ?? branding?.preset_id ?? 'arvika-heritage';
   const hasLogo = Boolean(branding?.has_logo);
-  const hasLogoPalette = Boolean(branding?.generated_palette?.primary);
+  const displayedExtracted = pendingExtracted || (branding?.generated_palette as BrandPaletteInput | null);
+  const hasLogoPalette = Boolean(displayedExtracted?.primary);
 
   function patchPreview(patch: Parameters<typeof setPreview>[0]) {
     setPreview({ ...(previewOverride || {}), ...patch });
   }
 
   function handleColorChange(key: keyof BrandPaletteInput, val: string) {
-      const baseManual = (previewOverride?.manual_palette ||
+    const baseManual = (previewOverride?.manual_palette ||
       branding?.manual_palette || {
         primary: activePalette.primary,
         secondary: activePalette.secondary,
         accent: activePalette.accent,
-        dark: activePalette.dark || activePalette.sidebar || '#101827'
+        dark: activePalette.dark || activePalette.sidebar || '#0b0d12',
+        light: activePalette.light || '#f5f3ed',
+        neutral: activePalette.neutral || '#b8c2cc'
       }) as Record<string, string>;
 
     const nextManual: Record<string, string> = { ...baseManual, [key]: val };
@@ -87,7 +101,7 @@ export function ThemeCustomizer(props: {
     try {
       const res = await regenerateThemeFromLogo();
       props.onSuccess(
-        `Regenerated theme from uploaded logo (Primary ${res.extracted.primary}, Secondary ${res.extracted.secondary}).`
+        `Extracted Primary ${res.extracted.primary} and Secondary ${res.extracted.secondary} from your logo. Review the palette preview below before applying.`
       );
     } catch (err) {
       props.onError(err instanceof Error ? err.message : 'Failed to regenerate theme from logo');
@@ -96,15 +110,82 @@ export function ThemeCustomizer(props: {
     }
   }
 
+  async function handleApplyExtracted() {
+    props.onError('');
+    setSaving(true);
+    try {
+      await applyExtractedPalette();
+      props.onSuccess('Extracted logo theme applied and saved across the workspace.');
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : 'Failed to apply extracted palette');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
+      {/* Pending Extracted Palette Review Card (shown before permanently applying) */}
+      {pendingExtracted && (
+        <Card
+          className="space-y-3"
+          padding="p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Sparkles size={16} style={{ color: 'var(--brand-primary-text)' }} />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-bold">Extracted Logo Palette Preview</h3>
+                  <Badge tone="secondary">Review Before Saving</Badge>
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  You are previewing colors extracted locally from your uploaded logo. Click Apply to persist or Discard to restore your previous theme.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="secondary" size="sm" disabled={saving} onClick={dismissPendingExtracted}>
+                <X size={14} />
+                <span>Discard Preview</span>
+              </Button>
+              <Button type="button" size="sm" disabled={saving} onClick={handleApplyExtracted}>
+                <Check size={14} />
+                <span>{saving ? 'Applying...' : 'Apply & Save Logo Theme'}</span>
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+            {EXTRACTED_ROLES.map(({ key, label }) => {
+              const hex = pendingExtracted[key];
+              if (!hex) return null;
+              return (
+                <div
+                  key={key}
+                  className="themed-muted border rounded-lg px-2.5 py-2 flex items-center gap-2"
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
+                  <span className="w-5 h-5 rounded-md border border-black/15 shrink-0" style={{ backgroundColor: hex }} />
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
+                      {label}
+                    </p>
+                    <p className="text-[11px] font-mono font-semibold truncate">{hex}</p>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+      )}
+
       {/* Appearance Mode */}
       <Card className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold">Appearance Mode</h3>
             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Switch between Light and Dark mode. Sidebar, header, cards, forms, and charts adapt together.
+              Switch between Light and Dark mode. Sidebar, header, cards, forms, and charts update together immediately.
             </p>
           </div>
           <div className="flex gap-2">
@@ -129,11 +210,11 @@ export function ThemeCustomizer(props: {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-base font-semibold flex items-center gap-2">
-              <Palette size={17} strokeWidth={1.75} style={{ color: 'var(--brand-primary)' }} />
+              <Palette size={17} strokeWidth={1.75} style={{ color: 'var(--brand-primary-text)' }} />
               <span>Color Theme Source</span>
             </h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              Use colors extracted from your uploaded logo, pick a curated preset, or customize manually.
+              Use colors extracted from your uploaded logo, pick a curated preset, or customize every color manually.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -178,7 +259,9 @@ export function ThemeCustomizer(props: {
                       primary: activePalette.primary,
                       secondary: activePalette.secondary,
                       accent: activePalette.accent,
-                      dark: activePalette.dark || activePalette.sidebar || '#101827'
+                      dark: activePalette.dark || activePalette.sidebar || '#0b0d12',
+                      light: activePalette.light || '#f5f3ed',
+                      neutral: activePalette.neutral || '#b8c2cc'
                     }) as Record<string, string>
                 })
               }
@@ -188,15 +271,15 @@ export function ThemeCustomizer(props: {
           </div>
         </div>
 
-        {/* Extracted Logo Palette Summary */}
-        {branding?.generated_palette && (
+        {/* Saved Extracted Logo Palette Summary */}
+        {displayedExtracted && !pendingExtracted && (
           <div
             className="rounded-lg border p-3 space-y-2.5"
             style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--surface-muted)' }}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-semibold">Extracted Logo Color Roles</p>
-              {hasLogo && !branding.generated_palette.dark && (
+              <p className="text-xs font-semibold">Saved Extracted Logo Color Roles</p>
+              {hasLogo && !displayedExtracted.dark && (
                 <button
                   type="button"
                   onClick={handleRegenerateFromLogo}
@@ -209,7 +292,7 @@ export function ThemeCustomizer(props: {
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
               {EXTRACTED_ROLES.map(({ key, label }) => {
-                const hex = branding.generated_palette?.[key];
+                const hex = displayedExtracted[key];
                 if (!hex) return null;
                 return (
                   <div
@@ -251,7 +334,7 @@ export function ThemeCustomizer(props: {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold">{preset.name}</span>
-                  {selected && <Check size={14} strokeWidth={2.5} style={{ color: 'var(--brand-primary)' }} />}
+                  {selected && <Check size={14} strokeWidth={2.5} style={{ color: 'var(--brand-primary-text)' }} />}
                 </div>
                 <p className="text-[11px] mt-1 line-clamp-1" style={{ color: 'var(--text-secondary)' }}>
                   {preset.description}
@@ -268,30 +351,34 @@ export function ThemeCustomizer(props: {
           })}
         </div>
 
-        {/* Manual Color Customizer */}
+        {/* Manual Color Customizer (Override Every Role) */}
         <div className="pt-3 border-t space-y-3" style={{ borderColor: 'var(--border-color)' }}>
-          <p className="text-xs font-semibold">Custom Color Overrides</p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <p className="text-xs font-semibold">Custom Color Overrides (Every Generated Role)</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {COLOR_FIELDS.map(({ key, label }) => {
               const currentHex =
                 previewOverride?.manual_palette?.[key] ||
                 (currentSource === 'manual' ? branding?.manual_palette?.[key] : undefined) ||
                 activePalette[key] ||
-                    (key === 'dark'
-                  ? activePalette.sidebar || '#101827'
-                  : key === 'background'
-                    ? themeMode === 'dark'
-                      ? '#0b1220'
-                      : '#f5f2ea'
-                    : key === 'surface'
-                      ? themeMode === 'dark'
-                        ? '#172438'
-                        : '#ffffff'
-                      : key === 'text'
+                (key === 'dark'
+                  ? activePalette.sidebar || '#0b0d12'
+                  : key === 'light'
+                    ? '#f5f3ed'
+                    : key === 'neutral'
+                      ? '#b8c2cc'
+                      : key === 'background'
                         ? themeMode === 'dark'
-                          ? '#f5f2ea'
-                          : '#101827'
-                        : '#d4a43a');
+                          ? '#0b0d12'
+                          : '#f5f3ed'
+                        : key === 'surface'
+                          ? themeMode === 'dark'
+                            ? '#17212b'
+                            : '#ffffff'
+                          : key === 'text'
+                            ? themeMode === 'dark'
+                              ? '#f5f3ed'
+                              : '#0b0d12'
+                            : '#d6a747');
               const validHex = normalizeHex(currentHex);
               return (
                 <div
@@ -338,7 +425,7 @@ export function ThemeCustomizer(props: {
             </Button>
           )}
           {previewOverride && (
-            <Button type="button" variant="ghost" size="sm" onClick={() => setPreview(null)}>
+            <Button type="button" variant="ghost" size="sm" onClick={dismissPendingExtracted}>
               Cancel Changes
             </Button>
           )}

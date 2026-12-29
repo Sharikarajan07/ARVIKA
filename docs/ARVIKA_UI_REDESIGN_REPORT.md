@@ -82,13 +82,13 @@
 | Test Suite | Status | Details |
 | :--- | :---: | :--- |
 | Backend `typecheck` & `build` | **PASS** | `tsc --noEmit` & `tsc` exited `0` |
-| Frontend `typecheck` & `build` | **PASS** | `tsc --noEmit` exited `0`; Vite transformed `2259` modules in `297ms` (`dist/assets/index-DtF7pupP.js` 391.80 kB, `index-DRkCSm8k.css` 34.15 kB) |
-| `tests/branding_theme.test.js` (3 suites) | **PASS** | Gold+turquoise+navy logo extraction, `arvika-heritage` Gold (`#d4a43a`)/Turquoise (`#087f91`)/Midnight Navy (`#101827`)/Deep Ocean (`#172438`)/Dark Bg (`#0b1220`)/Warm Ivory (`#f5f2ea`)/Silver Mist (`#c7d0d9`) Light & Dark WCAG checks, contrast, image validation, upload/replace/delete, backup/restore, isolation |
+| Frontend `typecheck` & `build` | **PASS** | `tsc --noEmit` exited `0`; Vite transformed `2259` modules in `288ms` (`dist/assets/index-B8MezfN-.js` 395.23 kB, `index-BQvV_gf5.css` 32.91 kB) |
+| `tests/branding_theme.test.js` (3 suites) | **PASS** | Gold+turquoise+black-bg logo extraction, `arvika-heritage` Gold (`#d6a747`)/Luxury Black (`#0b0d12`)/Turquoise (`#087f8c`)/Champagne (`#f4e5bf`)/Warm Porcelain (`#f5f3ed`)/Deep Slate (`#17212b`) Light & Dark WCAG checks, contrast, image validation, upload/replace/delete, backup/restore, isolation |
 | `tests/phase0.test.js` (3 suites) | **PASS** | DB init, migrations, FK/WAL/rollback, scrypt, localhost security, backup & restore |
 | `tests/phase1.test.js` (2 suites) | **PASS** | Money/GST engine, catalog, quotation→invoice, payments, reports, audit |
 | `tests/phase1_sqft.test.js` (3 suites) | **PASS** | Sqft measurements, ft+in, decimals, material estimates, pricing, save/edit/convert |
-| Live server startup (`127.0.0.1:43127`) | **PASS** | Node `v24.24.0` LTS listening on `127.0.0.1:43127` serving updated `frontend/dist` (`0` migration errors) |
-| **Total Automated Suites** | **11 / 11 PASS** | `0` failed, `0` skipped (`982.93ms`) |
+| Live server health (`127.0.0.1:43127`) | **PASS** | Node `v24.24.0` LTS listening on `127.0.0.1:43127` serving updated `frontend/dist` (`0` migration errors) |
+| **Total Automated Suites** | **11 / 11 PASS** | `0` failed, `0` skipped (`963.33ms`) |
 
 ## 14. Manual Test Instructions
 1. Build and start locally:
@@ -124,7 +124,15 @@
 - **Light Mode**: Navy sidebar (`#101827`), Warm Ivory page background (`#f5f2ea`), White cards/header (`#ffffff`), Gold primary actions (`#d4a43a`), Turquoise secondary accents (`#087f91`), and Midnight Navy typography (`#101827`).
 - Generalized `buildThemeTokens` and `extractPaletteFromRgba` (with `--brand-primary-text`, `--brand-secondary-text`, and `--text-muted` WCAG AA tokens) so arbitrary uploaded logos still derive their own custom brand colors dynamically without hardcoding ARVIKA colors.
 
-## 19. Git Commit Hash
+## 19. Luxury Gold, Deep Black & Ocean Turquoise Identity Refinement (2026-12-29)
+- Updated the initial brand palette in `frontend/src/utils/themeEngine.ts` (`arvika-heritage`) and `frontend/src/styles/theme.css`: Primary Gold `#d6a747`, Deep Luxury Black `#0b0d12`, Ocean Turquoise `#087f8c`, Champagne Gold `#f4e5bf`, Warm Porcelain `#f5f3ed`, Deep Slate `#17212b`.
+- **Dark Mode**: Deep black/charcoal background (`#0b0d12`), deep charcoal sidebar/header (`#11151d`), lighter slate/charcoal cards (`#17212b`), dark slate inputs with visible borders, gold primary buttons with dark text (`#0b0d12`), dark secondary buttons with gold-tinted borders (`--btn-secondary-bg`/`--btn-secondary-border`), restrained turquoise accents (`#087f8c`/`--brand-secondary-text`), warm white (`#f5f3ed`) & accessible muted grey (`#b8c2cc`) text. Removed decorative glow blurs from `AuthPage.tsx`.
+- **Light Mode**: Warm porcelain background (`#f5f3ed`), clean white cards/header (`#ffffff`), deep charcoal sidebar (`#11151d`), gold primary actions (`#d6a747`), crisp white secondary buttons (`#ffffff` + `#0b0d12`), restrained turquoise accents (`#087f8c`), near-black typography (`#0b0d12`).
+- **Pre-Apply Extraction Preview & Full Overrides** (`ThemeContext.tsx`, `ThemeCustomizer.tsx`, `LogoUploader.tsx`): Uploading a logo or clicking **Regenerate from Logo** displays a dedicated **Extracted Logo Palette Preview** panel with swatches + live preview before permanently saving (`Apply & Save Logo Theme` vs `Discard Preview`), while **Custom Color Overrides** now exposes color pickers + 6-digit HEX inputs for every role (`primary`, `secondary`, `accent`, `dark`, `light`, `neutral`, `background`, `surface`, `text`).
+- **Pixel Clustering Accuracy**: Improved `extractPaletteFromRgba` so large near-black interior fields (`#0B0D12`) go strictly to the dark foundation and never crowd out gold/turquoise accents, while preserving cyan/turquoise resin shades (`L >= 0.12`, `S >= 0.45`) and metallic gold without shifting into mustard or brown.
+
+## 20. Git Commit Hash
 - Baseline checkpoint tag: `ui-redesign-baseline` (`8a81689`)
 - Redesign commit: `4f93cd4`
-- Gold/Turquoise/Navy branding commit created immediately following this report on branch `main`.
+- Gold/Turquoise/Midnight Navy commit: `1753dce`
+- Latest Luxury Gold/Black/Turquoise refinement commit created immediately following this report on branch `main`.

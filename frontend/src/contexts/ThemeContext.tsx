@@ -13,6 +13,7 @@ import {
 interface ThemeState {
   branding: BrandingProfile | null;
   previewOverride: Partial<BrandingProfile> | null;
+  pendingExtracted: BrandPaletteInput | null;
   logoVersion: number;
   activeTokens: ThemeCssVariables;
   activePalette: BrandPaletteInput;
@@ -22,6 +23,8 @@ interface ThemeState {
   refreshPublicBranding: () => Promise<void>;
   refreshAuthBranding: () => Promise<void>;
   setPreview: (patch: Partial<BrandingProfile> | null) => void;
+  dismissPendingExtracted: () => void;
+  applyExtractedPalette: (palette?: BrandPaletteInput) => Promise<BrandingProfile>;
   saveThemeChanges: (patch?: Partial<BrandingProfile>) => Promise<BrandingProfile>;
   toggleThemeMode: (authenticated: boolean) => Promise<void>;
   toggleSidebarCollapsed: (authenticated: boolean) => Promise<void>;
@@ -48,6 +51,7 @@ function resolvePalette(b: Partial<BrandingProfile> | null): BrandPaletteInput {
 export function ThemeProvider(props: { children: ReactNode }) {
   const [branding, setBranding] = useState<BrandingProfile | null>(null);
   const [previewOverride, setPreviewOverride] = useState<Partial<BrandingProfile> | null>(null);
+  const [pendingExtracted, setPendingExtracted] = useState<BrandPaletteInput | null>(null);
   const [logoVersion, setLogoVersion] = useState<number>(Date.now());
   const [loading, setLoading] = useState(true);
 
@@ -86,6 +90,7 @@ export function ThemeProvider(props: { children: ReactNode }) {
       const res = await api.getBranding();
       setBranding(res.branding);
       setPreviewOverride(null);
+      setPendingExtracted(null);
       setLogoVersion(Date.now());
     } catch {
       // Fall back silently to current branding if endpoint unavailable
@@ -109,15 +114,42 @@ export function ThemeProvider(props: { children: ReactNode }) {
       });
       setBranding(res.branding);
       setPreviewOverride(null);
+      setPendingExtracted(null);
       return res.branding;
     },
     [branding, previewOverride]
+  );
+
+  const dismissPendingExtracted = useCallback(() => {
+    setPendingExtracted(null);
+    setPreviewOverride(null);
+  }, []);
+
+  const applyExtractedPalette = useCallback(
+    async (palette?: BrandPaletteInput) => {
+      const target = palette || pendingExtracted;
+      if (!target) {
+        throw new Error('No extracted logo palette available to apply.');
+      }
+      const res = await api.updateBranding({
+        generated_palette: target as unknown as Record<string, string>,
+        theme_source: 'logo'
+      });
+      setBranding(res.branding);
+      setPreviewOverride(null);
+      setPendingExtracted(null);
+      return res.branding;
+    },
+    [pendingExtracted]
   );
 
   const toggleThemeMode = useCallback(
     async (authenticated: boolean) => {
       const nextMode: ThemeMode = themeMode === 'light' ? 'dark' : 'light';
       setBranding((prev) => (prev ? { ...prev, theme_mode: nextMode } : prev));
+      if (previewOverride) {
+        setPreviewOverride((prev) => (prev ? { ...prev, theme_mode: nextMode } : prev));
+      }
       if (authenticated) {
         try {
           const res = await api.updateBranding({ theme_mode: nextMode });
@@ -127,7 +159,7 @@ export function ThemeProvider(props: { children: ReactNode }) {
         }
       }
     },
-    [themeMode]
+    [previewOverride, themeMode]
   );
 
   const toggleSidebarCollapsed = useCallback(
@@ -147,7 +179,7 @@ export function ThemeProvider(props: { children: ReactNode }) {
   );
 
   const uploadBusinessLogo = useCallback(async (file: File) => {
-    // Upload and validate binary signature on server first; preserve existing theme if extraction fails
+    // Upload and validate binary signature on server first; preserve existing saved theme until user applies preview
     const uploaded = await api.uploadLogo(file);
     setBranding(uploaded.branding);
     setLogoVersion(Date.now());
@@ -159,13 +191,12 @@ export function ThemeProvider(props: { children: ReactNode }) {
       throw new Error('Logo saved, but automatic color extraction could not read its pixels. Your previous theme was preserved.');
     }
 
-    const saved = await api.updateBranding({
-      generated_palette: extracted as unknown as Record<string, string>,
-      theme_source: 'logo'
+    setPendingExtracted(extracted);
+    setPreviewOverride({
+      theme_source: 'logo',
+      generated_palette: extracted as unknown as Record<string, string>
     });
-    setBranding(saved.branding);
-    setPreviewOverride(null);
-    return { branding: saved.branding, extracted };
+    return { branding: uploaded.branding, extracted };
   }, []);
 
   const regenerateThemeFromLogo = useCallback(async () => {
@@ -181,19 +212,19 @@ export function ThemeProvider(props: { children: ReactNode }) {
     const file = new File([blob], `logo.${ext}`, { type: branding.logo_mime || 'image/png' });
 
     const extracted = await extractColorsFromImageFile(file);
-    const saved = await api.updateBranding({
-      generated_palette: extracted as unknown as Record<string, string>,
-      theme_source: 'logo'
+    setPendingExtracted(extracted);
+    setPreviewOverride({
+      theme_source: 'logo',
+      generated_palette: extracted as unknown as Record<string, string>
     });
-    setBranding(saved.branding);
-    setPreviewOverride(null);
-    return { branding: saved.branding, extracted };
-  }, [branding?.has_logo, branding?.logo_mime]);
+    return { branding, extracted };
+  }, [branding]);
 
   const removeBusinessLogo = useCallback(async () => {
     const res = await api.deleteLogo();
     setBranding(res.branding);
     setPreviewOverride(null);
+    setPendingExtracted(null);
     setLogoVersion(Date.now());
     return res.branding;
   }, []);
@@ -206,6 +237,7 @@ export function ThemeProvider(props: { children: ReactNode }) {
   const value: ThemeState = {
     branding,
     previewOverride,
+    pendingExtracted,
     logoVersion,
     activeTokens,
     activePalette,
@@ -215,6 +247,8 @@ export function ThemeProvider(props: { children: ReactNode }) {
     refreshPublicBranding,
     refreshAuthBranding,
     setPreview: setPreviewOverride,
+    dismissPendingExtracted,
+    applyExtractedPalette,
     saveThemeChanges,
     toggleThemeMode,
     toggleSidebarCollapsed,
