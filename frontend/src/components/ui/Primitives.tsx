@@ -110,8 +110,8 @@ export function Badge(props: {
 }) {
   const tone = props.tone || 'neutral';
   const styles: Record<string, { bg: string; fg: string }> = {
-    brand: { bg: 'var(--brand-primary-soft)', fg: 'var(--brand-primary)' },
-    secondary: { bg: 'var(--brand-secondary-soft)', fg: 'var(--brand-secondary)' },
+    brand: { bg: 'var(--brand-primary-soft)', fg: 'var(--brand-primary-text)' },
+    secondary: { bg: 'var(--brand-secondary-soft)', fg: 'var(--brand-secondary-text)' },
     success: { bg: 'var(--status-success-soft)', fg: 'var(--status-success)' },
     warning: { bg: 'var(--status-warning-soft)', fg: 'var(--status-warning)' },
     danger: { bg: 'var(--status-danger-soft)', fg: 'var(--status-danger)' },

@@ -42,6 +42,8 @@ function validatePaletteObject(obj: unknown, label: string): string | null {
     'light',
     'neutral',
     'sidebar',
+    'darkSurface',
+    'darkBackground',
     'background',
     'surface',
     'text'
@@ -76,7 +78,7 @@ function ensureBrandingRow(db: SqliteDb, businessId: string): BrandingRow {
   const now = new Date().toISOString();
   db.prepare(`
     INSERT INTO business_branding (id, business_id, theme_mode, theme_source, preset_id, sidebar_collapsed, updated_at)
-    VALUES (?, ?, 'light', 'preset', 'classic', 0, ?)
+    VALUES (?, ?, 'light', 'preset', 'arvika-heritage', 0, ?)
   `).run(id, businessId, now);
   return db.prepare('SELECT * FROM business_branding WHERE business_id = ?').get(businessId) as BrandingRow;
 }

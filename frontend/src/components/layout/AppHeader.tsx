@@ -43,7 +43,7 @@ export function AppHeader(props: {
               ? {
                   backgroundColor: 'var(--brand-secondary-soft)',
                   borderColor: 'transparent',
-                  color: 'var(--brand-secondary)'
+                  color: 'var(--brand-secondary-text)'
                 }
               : {
                   backgroundColor: 'var(--surface-muted)',

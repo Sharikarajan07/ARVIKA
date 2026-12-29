@@ -9,6 +9,8 @@ export interface BrandPaletteInput {
   light?: string;
   neutral?: string;
   sidebar?: string;
+  darkSurface?: string;
+  darkBackground?: string;
   background?: string;
   surface?: string;
   text?: string;
@@ -22,6 +24,22 @@ export interface ThemePreset {
 }
 
 export const THEME_PRESETS: ThemePreset[] = [
+  {
+    id: 'arvika-heritage',
+    name: 'ARVIKA Gold & Navy',
+    description: 'Recommended ARVIKA Resin & Design metallic gold, ocean turquoise, warm ivory & midnight navy',
+    palette: {
+      primary: '#d4a43a',
+      secondary: '#087f91',
+      accent: '#0ea5b7',
+      dark: '#101827',
+      darkSurface: '#172438',
+      darkBackground: '#0b1220',
+      light: '#f5f2ea',
+      neutral: '#c7d0d9',
+      sidebar: '#101827'
+    }
+  },
   {
     id: 'classic',
     name: 'Classic Professional',
@@ -120,7 +138,7 @@ interface Hsl {
   l: number; // 0..1
 }
 
-export function normalizeHex(hex: string, fallback = '#2563eb'): string {
+export function normalizeHex(hex: string, fallback = '#d4a43a'): string {
   const clean = (hex || '').trim().toLowerCase();
   return /^#[0-9a-f]{6}$/.test(clean) ? clean : fallback;
 }
@@ -202,10 +220,11 @@ export function getContrastRatio(hex1: string, hex2: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-export function pickReadableForeground(bgHex: string): string {
+export function pickReadableForeground(bgHex: string, darkCandidate = '#101827'): string {
+  const darkHex = normalizeHex(darkCandidate, '#101827');
   const whiteContrast = getContrastRatio(bgHex, '#ffffff');
-  const darkContrast = getContrastRatio(bgHex, '#0f172a');
-  return whiteContrast >= darkContrast ? '#ffffff' : '#0f172a';
+  const darkContrast = getContrastRatio(bgHex, darkHex);
+  return whiteContrast >= darkContrast ? '#ffffff' : darkHex;
 }
 
 function colorDistance(a: Rgb, b: Rgb): number {
@@ -227,10 +246,9 @@ interface ColorCluster {
 /**
  * Multi-color clustering extractor.
  * - Ignores transparent pixels (alpha < 128).
- * - Preserves pure/tinted dark, light, neutral, and saturated chromatic clusters.
- * - Filters tiny 1-pixel noise while preventing pure white/black backgrounds from
- *   overwhelming chromatic brand colors.
- * - Returns 4-6 structured color roles: primary, secondary, accent, dark, light, neutral.
+ * - Detects solid outer background padding (white/black/neutral) and suppresses it
+ *   so background colors never crowd out true logo pigments.
+ * - Identifies up to 6 structured color roles: primary, secondary, accent, dark, light, neutral.
  */
 export function extractPaletteFromRgba(
   rgba: Uint8ClampedArray | Uint8Array,
@@ -246,7 +264,6 @@ export function extractPaletteFromRgba(
   const buckets = new Map<number, Bucket>();
   let opaqueCount = 0;
 
-  // Detect optional outer perimeter background color (e.g. solid white or black canvas padding)
   const edgeColors: Rgb[] = [];
   if (dimensions && dimensions.width >= 4 && dimensions.height >= 4) {
     const { width, height } = dimensions;
@@ -275,7 +292,6 @@ export function extractPaletteFromRgba(
     const mean = { r: avg.r / edgeColors.length, g: avg.g / edgeColors.length, b: avg.b / edgeColors.length };
     const consistentEdge = edgeColors.filter((c) => colorDistance(c, mean) < 22).length / edgeColors.length;
     const meanHsl = rgbToHsl(mean);
-    // Only treat uniform near-white/near-black/neutral border as disposable canvas padding
     if (consistentEdge >= 0.72 && (meanHsl.l > 0.88 || meanHsl.l < 0.12 || meanHsl.s < 0.12)) {
       borderBg = mean;
     }
@@ -289,7 +305,6 @@ export function extractPaletteFromRgba(
     if (a < 128) continue;
     opaqueCount += 1;
 
-    // 5-bit quantization (32x32x32) preserves subtle navy vs black vs turquoise differences
     const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
     const cur = buckets.get(key) || { rSum: 0, gSum: 0, bSum: 0, count: 0 };
     cur.rSum += r;
@@ -303,7 +318,7 @@ export function extractPaletteFromRgba(
     return { ...THEME_PRESETS[0].palette };
   }
 
-  const minNoiseCount = opaqueCount > 500 ? Math.max(2, Math.floor(opaqueCount * 0.0015)) : 1;
+  const minNoiseCount = opaqueCount > 500 ? Math.max(2, Math.floor(opaqueCount * 0.0005)) : 1;
   const rawClusters = Array.from(buckets.values())
     .filter((b) => b.count >= minNoiseCount)
     .sort((a, b) => b.count - a.count)
@@ -312,15 +327,17 @@ export function extractPaletteFromRgba(
       return { rgb, hsl: rgbToHsl(rgb), count: b.count };
     });
 
-  const sourceList = rawClusters.length > 0 ? rawClusters : Array.from(buckets.values()).map((b) => {
-    const rgb = { r: b.rSum / b.count, g: b.gSum / b.count, b: b.bSum / b.count };
-    return { rgb, hsl: rgbToHsl(rgb), count: b.count };
-  });
+  const sourceList =
+    rawClusters.length > 0
+      ? rawClusters
+      : Array.from(buckets.values()).map((b) => {
+          const rgb = { r: b.rSum / b.count, g: b.gSum / b.count, b: b.bSum / b.count };
+          return { rgb, hsl: rgbToHsl(rgb), count: b.count };
+        });
 
-  // Merge neighboring clusters within Euclidean distance 34
   const merged: ColorCluster[] = [];
   for (const item of sourceList) {
-    const target = merged.find((m) => colorDistance(m.rgb, item.rgb) < 34);
+    const target = merged.find((m) => colorDistance(m.rgb, item.rgb) < 30);
     if (target) {
       const total = target.count + item.count;
       target.rgb = {
@@ -343,34 +360,36 @@ export function extractPaletteFromRgba(
 
   const isPaddingBg = (c: ColorCluster) => borderBg !== null && colorDistance(c.rgb, borderBg) < 24;
 
-  // 1. Dark brand cluster (prefer deep navy/blue/tinted dark over flat pure #000000, excluding canvas padding if avoidable)
+  // 1. Dark brand cluster (prefer deep navy/blue/tinted dark over neutral black or border padding)
   const darkCandidates = merged
     .filter((c) => c.hsl.l <= 0.28)
     .sort((a, b) => {
-      const aScore = a.count * (a.hsl.s > 0.15 ? 2.2 : 1) * (isPaddingBg(a) ? 0.25 : 1);
-      const bScore = b.count * (b.hsl.s > 0.15 ? 2.2 : 1) * (isPaddingBg(b) ? 0.25 : 1);
+      const aScore = a.count * (a.hsl.s > 0.14 ? 2.4 : 1) * (isPaddingBg(a) ? 0.2 : 1);
+      const bScore = b.count * (b.hsl.s > 0.14 ? 2.4 : 1) * (isPaddingBg(b) ? 0.2 : 1);
       return bScore - aScore;
     });
 
-  // 2. Light brand cluster (ivory / off-white / tint)
+  // 2. Light brand cluster (ivory / soft tint)
   const lightCandidates = merged
-    .filter((c) => c.hsl.l >= 0.82)
+    .filter((c) => c.hsl.l >= 0.84)
     .sort((a, b) => {
-      const aScore = a.count * (isPaddingBg(a) ? 0.35 : 1);
-      const bScore = b.count * (isPaddingBg(b) ? 0.35 : 1);
+      const aWarmIvoryBonus = a.hsl.s > 0.06 && a.hsl.s < 0.4 ? 1.5 : 1;
+      const bWarmIvoryBonus = b.hsl.s > 0.06 && b.hsl.s < 0.4 ? 1.5 : 1;
+      const aScore = a.count * aWarmIvoryBonus * (isPaddingBg(a) ? 0.3 : 1);
+      const bScore = b.count * bWarmIvoryBonus * (isPaddingBg(b) ? 0.3 : 1);
       return bScore - aScore;
     });
 
-  // 3. Chromatic brand clusters (vivid or meaningful colors: exclude pure whites/blacks/grays)
+  // 3. Chromatic brand clusters
   const chromatic = merged
-    .filter((c) => c.hsl.s >= 0.22 && c.hsl.l >= 0.16 && c.hsl.l <= 0.84 && !isPaddingBg(c))
+    .filter((c) => c.hsl.s >= 0.2 && c.hsl.l >= 0.16 && c.hsl.l <= 0.84 && !isPaddingBg(c))
     .sort((a, b) => {
       const aScore = a.count * (0.6 + a.hsl.s * 1.9) * (1 - Math.abs(a.hsl.l - 0.5) * 0.55);
       const bScore = b.count * (0.6 + b.hsl.s * 1.9) * (1 - Math.abs(b.hsl.l - 0.5) * 0.55);
       return bScore - aScore;
     });
 
-  // Pick Primary
+  // Primary pigment (for warm metallic gold hues 24..58 deg, calibrate refined gold tone instead of bright orange or brown)
   const primaryCluster = chromatic[0] || merged.find((c) => !isPaddingBg(c)) || merged[0];
   const pHsl = primaryCluster.hsl;
   const isWarmGoldHue = pHsl.h >= 24 && pHsl.h <= 58;
@@ -378,17 +397,17 @@ export function extractPaletteFromRgba(
     chromatic.length > 0
       ? hslToHex({
           h: pHsl.h,
-          s: isWarmGoldHue ? Math.max(0.72, Math.min(0.95, pHsl.s)) : Math.max(0.48, Math.min(0.92, pHsl.s)),
-          l: isWarmGoldHue ? Math.max(0.46, Math.min(0.56, pHsl.l)) : Math.max(0.36, Math.min(0.56, pHsl.l))
+          s: isWarmGoldHue ? Math.max(0.58, Math.min(0.84, pHsl.s)) : Math.max(0.48, Math.min(0.9, pHsl.s)),
+          l: isWarmGoldHue ? Math.max(0.48, Math.min(0.56, pHsl.l)) : Math.max(0.36, Math.min(0.54, pHsl.l))
         })
       : hslToHex({ h: pHsl.h, s: 0.15, l: 0.38 });
 
-  // Pick Secondary: strongly prefer a distinct contrasting hue (e.g., turquoise/blue alongside gold)
+  // Secondary pigment: prioritize contrasting cool/complementary hue (e.g., ocean turquoise alongside gold)
   const secondaryCandidates = chromatic
-    .filter((c) => c !== primaryCluster && (hueDistance(c.hsl.h, pHsl.h) >= 45 || colorDistance(c.rgb, primaryCluster.rgb) >= 95))
+    .filter((c) => c !== primaryCluster && (hueDistance(c.hsl.h, pHsl.h) >= 45 || colorDistance(c.rgb, primaryCluster.rgb) >= 90))
     .sort((a, b) => {
-      const aHueBonus = hueDistance(a.hsl.h, pHsl.h) >= 75 ? 3.5 : 1.0;
-      const bHueBonus = hueDistance(b.hsl.h, pHsl.h) >= 75 ? 3.5 : 1.0;
+      const aHueBonus = hueDistance(a.hsl.h, pHsl.h) >= 75 ? 4.0 : 1.0;
+      const bHueBonus = hueDistance(b.hsl.h, pHsl.h) >= 75 ? 4.0 : 1.0;
       const aScore = a.count * (0.5 + a.hsl.s * 2.0) * aHueBonus;
       const bScore = b.count * (0.5 + b.hsl.s * 2.0) * bHueBonus;
       return bScore - aScore;
@@ -407,16 +426,16 @@ export function extractPaletteFromRgba(
   const secondaryHex = secondaryCluster
     ? hslToHex({
         h: secondaryCluster.hsl.h,
-        s: Math.max(0.48, secondaryCluster.hsl.s),
-        l: Math.max(0.36, Math.min(0.5, secondaryCluster.hsl.l))
+        s: Math.max(0.5, Math.min(0.9, secondaryCluster.hsl.s)),
+        l: Math.max(0.3, Math.min(0.48, secondaryCluster.hsl.l))
       })
     : hslToHex({
         h: (pHsl.h + 150) % 360,
-        s: 0.62,
-        l: 0.4
+        s: 0.7,
+        l: 0.35
       });
 
-  // Pick Accent: third distinct chromatic cluster or harmonized complementary accent
+  // Accent pigment
   const accentCluster = chromatic.find(
     (c) =>
       colorDistance(c.rgb, primaryCluster.rgb) >= 70 &&
@@ -425,58 +444,54 @@ export function extractPaletteFromRgba(
   const accentHex = accentCluster
     ? hslToHex({
         h: accentCluster.hsl.h,
-        s: Math.max(0.48, accentCluster.hsl.s),
-        l: Math.max(0.38, Math.min(0.56, accentCluster.hsl.l))
+        s: Math.max(0.5, accentCluster.hsl.s),
+        l: Math.max(0.38, Math.min(0.54, accentCluster.hsl.l))
       })
     : secondaryCluster
       ? hslToHex({
-          h: (secondaryCluster.hsl.h + 18) % 360,
-          s: Math.max(0.5, secondaryCluster.hsl.s),
-          l: 0.48
+          h: (secondaryCluster.hsl.h + 10) % 360,
+          s: Math.max(0.55, secondaryCluster.hsl.s),
+          l: 0.44
         })
       : hslToHex({
           h: (pHsl.h + 32) % 360,
           s: Math.max(0.55, pHsl.s),
-          l: 0.48
+          l: 0.46
         });
 
-  // Pick Dark brand color (sidebar & dark surfaces):
-  // Never synthesize a muddy brown from warm yellow/gold/orange hues (20..70 deg)!
-  let darkHex = '#0f172a';
+  // Dark foundation (deep navy/charcoal; never brown derived from gold!)
+  let darkHex = '#101827';
   if (darkCandidates.length > 0) {
     const dc = darkCandidates[0];
-    // If logo contains cool deep navy/teal/charcoal, preserve its hue cleanly at deep sidebar lightness (0.09..0.15)
     const isWarmMuddy = dc.hsl.s > 0.2 && dc.hsl.h >= 20 && dc.hsl.h <= 70;
     darkHex = isWarmMuddy
-      ? '#111827'
+      ? '#101827'
       : hslToHex({
-          h: dc.hsl.s > 0.12 ? dc.hsl.h : 220,
-          s: dc.hsl.s > 0.12 ? Math.min(0.48, dc.hsl.s) : 0.22,
-          l: Math.max(0.08, Math.min(0.15, dc.hsl.l))
+          h: dc.hsl.s > 0.12 ? dc.hsl.h : 218,
+          s: dc.hsl.s > 0.12 ? Math.min(0.46, dc.hsl.s) : 0.35,
+          l: Math.max(0.09, Math.min(0.15, dc.hsl.l))
         });
   } else if (secondaryCluster && secondaryCluster.hsl.s > 0.2 && !(secondaryCluster.hsl.h >= 20 && secondaryCluster.hsl.h <= 70)) {
-    darkHex = hslToHex({ h: secondaryCluster.hsl.h, s: 0.38, l: 0.12 });
+    darkHex = hslToHex({ h: Math.max(205, secondaryCluster.hsl.h), s: 0.4, l: 0.11 });
   } else if (!(pHsl.h >= 20 && pHsl.h <= 70)) {
     darkHex = hslToHex({ h: pHsl.h, s: 0.36, l: 0.12 });
   }
 
-  // Pick Light brand color (soft ivory/slate tint)
+  // Light surface tint
   const lightCluster = lightCandidates[0];
   const lightHex = lightCluster
     ? hslToHex({
         h: lightCluster.hsl.h,
-        s: Math.min(0.25, lightCluster.hsl.s),
-        l: Math.max(0.95, lightCluster.hsl.l)
+        s: lightCluster.hsl.s > 0.05 ? Math.min(0.32, lightCluster.hsl.s) : 0.2,
+        l: Math.max(0.94, Math.min(0.96, lightCluster.hsl.l))
       })
-    : '#f7f8fa';
+    : '#f5f2ea';
 
-  // Pick Supporting Neutral
+  // Supporting neutral (Silver Mist range)
   const neutralCluster = merged.find(
-    (c) => c.hsl.s < 0.22 && c.hsl.l >= 0.32 && c.hsl.l <= 0.65 && !isPaddingBg(c)
+    (c) => c.hsl.s < 0.26 && c.hsl.l >= 0.45 && c.hsl.l <= 0.85 && !isPaddingBg(c)
   );
-  const neutralHex = neutralCluster
-    ? neutralCluster.hex
-    : hslToHex({ h: rgbToHsl(hexToRgb(darkHex)).h, s: 0.16, l: 0.45 });
+  const neutralHex = neutralCluster ? neutralCluster.hex : '#c7d0d9';
 
   return {
     primary: primaryHex,
@@ -490,7 +505,7 @@ export function extractPaletteFromRgba(
 }
 
 export async function extractColorsFromImageFile(file: File): Promise<BrandPaletteInput> {
-  const maxDim = 96;
+  const maxDim = 160;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -546,9 +561,11 @@ export interface ThemeCssVariables {
   '--brand-primary-hover': string;
   '--brand-primary-fg': string;
   '--brand-primary-soft': string;
+  '--brand-primary-text': string;
   '--brand-secondary': string;
   '--brand-secondary-fg': string;
   '--brand-secondary-soft': string;
+  '--brand-secondary-text': string;
   '--brand-accent': string;
   '--brand-dark': string;
   '--brand-light': string;
@@ -565,6 +582,7 @@ export interface ThemeCssVariables {
   '--table-row-hover': string;
   '--text-primary': string;
   '--text-secondary': string;
+  '--text-muted': string;
   '--border-color': string;
   '--sidebar-background': string;
   '--sidebar-surface': string;
@@ -587,119 +605,157 @@ export function buildThemeTokens(
   palette: BrandPaletteInput,
   mode: ThemeMode
 ): ThemeCssVariables {
-  const primary = normalizeHex(palette.primary, '#d49b17');
-  const pHsl = rgbToHsl(hexToRgb(primary));
+  const rawPrimary = normalizeHex(palette.primary, '#d4a43a');
+  const pHsl = rgbToHsl(hexToRgb(rawPrimary));
   const isWarmGold = pHsl.h >= 24 && pHsl.h <= 58;
 
-  // Lift shaded warm amber/gold into luminous metallic gold rather than muddy brown
-  const adjustedPrimary =
-    mode === 'dark'
-      ? hslToHex({
-          h: pHsl.h,
-          s: Math.max(pHsl.s, isWarmGold ? 0.78 : 0.52),
-          l: isWarmGold ? Math.max(0.52, Math.min(0.6, pHsl.l + 0.08)) : Math.max(0.5, Math.min(0.62, pHsl.l))
-        })
+  // Preserve refined gold (like #d4a43a) cleanly while ensuring dark/shaded amber uploads don't stay muddy brown
+  const adjustedPrimary = isWarmGold
+    ? pHsl.l >= 0.48 && pHsl.l <= 0.58 && pHsl.s >= 0.55
+      ? rawPrimary
       : hslToHex({
           h: pHsl.h,
-          s: isWarmGold ? Math.max(pHsl.s, 0.72) : pHsl.s,
-          l: isWarmGold ? Math.max(0.46, Math.min(0.55, pHsl.l)) : Math.max(0.34, Math.min(0.54, pHsl.l))
-        });
+          s: Math.max(0.6, Math.min(0.84, pHsl.s)),
+          l: mode === 'dark' ? Math.max(0.51, Math.min(0.58, pHsl.l + 0.06)) : Math.max(0.47, Math.min(0.55, pHsl.l))
+        })
+    : mode === 'dark'
+      ? hslToHex({ h: pHsl.h, s: Math.max(0.5, pHsl.s), l: Math.max(0.5, Math.min(0.62, pHsl.l + 0.05)) })
+      : rawPrimary;
 
+  const primaryAdjHsl = rgbToHsl(hexToRgb(adjustedPrimary));
   const primaryHover = hslToHex({
-    h: pHsl.h,
-    s: pHsl.s,
-    l: Math.max(0.24, rgbToHsl(hexToRgb(adjustedPrimary)).l - 0.08)
+    h: primaryAdjHsl.h,
+    s: primaryAdjHsl.s,
+    l: mode === 'dark' ? Math.min(0.66, primaryAdjHsl.l + 0.07) : Math.max(0.28, primaryAdjHsl.l - 0.08)
   });
 
-  const secondaryRaw = normalizeHex(palette.secondary, '#0284c7');
-  const sHsl = rgbToHsl(hexToRgb(secondaryRaw));
-  const secondary =
-    mode === 'dark'
-      ? hslToHex({ h: sHsl.h, s: Math.max(0.45, sHsl.s), l: Math.max(0.46, Math.min(0.6, sHsl.l + 0.08)) })
-      : secondaryRaw;
+  const secondary = normalizeHex(palette.secondary, '#087f91');
+  const sHsl = rgbToHsl(hexToRgb(secondary));
+  const accent = normalizeHex(palette.accent, '#0ea5b7');
 
-  const accentRaw = normalizeHex(palette.accent, '#0ea5e9');
-  const accent =
-    mode === 'dark'
-      ? hslToHex({ h: rgbToHsl(hexToRgb(accentRaw)).h, s: Math.max(0.5, rgbToHsl(hexToRgb(accentRaw)).s), l: 0.56 })
-      : accentRaw;
-
-  // Derive dark brand anchor (never brown from warm primary!)
+  // Anchor dark foundation (Midnight Navy #101827 fallback; guard against warm brown sidebars)
   const rawDark = palette.dark || palette.sidebar;
-  let darkAnchor = rawDark ? normalizeHex(rawDark, '#0f172a') : '#0f172a';
-  const darkAnchorHsl = rgbToHsl(hexToRgb(darkAnchor));
-  if (darkAnchorHsl.s > 0.22 && darkAnchorHsl.h >= 20 && darkAnchorHsl.h <= 70 && darkAnchorHsl.l < 0.28) {
-    // Guard against legacy brown sidebar values stored from earlier builds
-    darkAnchor = '#0f172a';
+  let darkAnchor = rawDark ? normalizeHex(rawDark, '#101827') : '#101827';
+  if (isWarmMuddyHex(darkAnchor)) {
+    darkAnchor = '#101827';
   }
   const darkBaseHsl = rgbToHsl(hexToRgb(darkAnchor));
-  const darkHue = darkBaseHsl.s > 0.1 ? darkBaseHsl.h : 220;
-  const darkSat = darkBaseHsl.s > 0.1 ? Math.min(0.42, darkBaseHsl.s) : 0.24;
+  const darkHue = darkBaseHsl.s > 0.08 ? darkBaseHsl.h : 219;
+  const darkSat = darkBaseHsl.s > 0.08 ? Math.min(0.48, darkBaseHsl.s) : 0.36;
 
-  const lightAnchor = normalizeHex(palette.light || '#f6f7fa', '#f6f7fa');
-  const neutralAnchor = normalizeHex(palette.neutral || '#64748b', '#64748b');
+  const lightAnchor = normalizeHex(palette.light || '#f5f2ea', '#f5f2ea');
+  const lightAnchorHsl = rgbToHsl(hexToRgb(lightAnchor));
+  const isWarmIvoryBg = lightAnchorHsl.s >= 0.08 && lightAnchorHsl.h >= 25 && lightAnchorHsl.h <= 65;
 
-  // Synchronize sidebar with light/dark mode and extracted dark brand anchor
-  const lightSidebar =
+  const neutralAnchor = normalizeHex(palette.neutral || '#c7d0d9', '#c7d0d9');
+  const neutralHsl = rgbToHsl(hexToRgb(neutralAnchor));
+
+  // Sidebar stays coordinated Navy across both Light and Dark modes (with custom non-brown overrides honored)
+  const sidebarBg =
     palette.sidebar && !isWarmMuddyHex(palette.sidebar)
       ? normalizeHex(palette.sidebar, darkAnchor)
-      : hslToHex({ h: darkHue, s: darkSat, l: 0.12 });
-  const darkModeSidebar = hslToHex({ h: darkHue, s: darkSat, l: 0.07 });
-  const sidebarBg = mode === 'dark' ? darkModeSidebar : lightSidebar;
-  const sidebarFg = pickReadableForeground(sidebarBg);
+      : darkAnchor;
+  const sidebarFg = pickReadableForeground(sidebarBg, darkAnchor);
   const sidebarIsDark = sidebarFg === '#ffffff';
+  const sidebarMuted = sidebarIsDark ? (neutralHsl.l >= 0.72 ? neutralAnchor : '#c7d0d9') : '#475569';
+
+  // Dark Mode layers: Deep background (#0B1220) < Navy sidebar/header (#101827) < Lighter navy cards (#172438)
+  const derivedDarkBg = palette.darkBackground
+    ? normalizeHex(palette.darkBackground, '#0b1220')
+    : hslToHex({ h: darkHue, s: Math.min(0.48, Math.max(0.32, darkSat)), l: 0.084 });
+
+  const derivedDarkSurface = palette.darkSurface
+    ? normalizeHex(palette.darkSurface, '#172438')
+    : hslToHex({ h: darkHue, s: Math.min(0.44, Math.max(0.28, darkSat)), l: 0.155 });
 
   const appBg = palette.background
     ? normalizeHex(palette.background)
     : mode === 'dark'
-      ? hslToHex({ h: darkHue, s: Math.min(0.32, darkSat), l: 0.1 })
+      ? derivedDarkBg
       : lightAnchor;
 
   const surfaceBg = palette.surface
     ? normalizeHex(palette.surface)
     : mode === 'dark'
-      ? hslToHex({ h: darkHue, s: Math.min(0.28, darkSat), l: 0.14 })
+      ? derivedDarkSurface
       : '#ffffff';
 
-  const headerBg =
-    mode === 'dark'
-      ? hslToHex({ h: darkHue, s: Math.min(0.3, darkSat), l: 0.12 })
-      : '#ffffff';
+  const headerBg = mode === 'dark' ? sidebarBg : '#ffffff';
 
+  const darkSurfaceHsl = rgbToHsl(hexToRgb(surfaceBg));
   const surfaceMuted =
     mode === 'dark'
-      ? hslToHex({ h: darkHue, s: Math.min(0.26, darkSat), l: 0.18 })
-      : '#f8fafc';
+      ? hslToHex({ h: darkSurfaceHsl.h || darkHue, s: Math.min(0.42, darkSat), l: Math.min(0.24, darkSurfaceHsl.l + 0.04) })
+      : isWarmIvoryBg
+        ? '#f8f5ee'
+        : '#f8fafc';
+
+  const tableRowHover =
+    mode === 'dark'
+      ? hslToHex({ h: darkSurfaceHsl.h || darkHue, s: Math.min(0.42, darkSat), l: Math.min(0.26, darkSurfaceHsl.l + 0.055) })
+      : isWarmIvoryBg
+        ? '#f1ece1'
+        : '#f1f5f9';
 
   const inputBg =
     mode === 'dark'
-      ? hslToHex({ h: darkHue, s: Math.min(0.28, darkSat), l: 0.11 })
+      ? hslToHex({ h: darkHue, s: Math.min(0.42, darkSat), l: Math.max(0.08, darkBaseHsl.l - 0.01) })
       : '#ffffff';
 
   const borderColor =
     mode === 'dark'
-      ? hslToHex({ h: darkHue, s: Math.min(0.24, darkSat), l: 0.23 })
-      : '#e2e8f0';
+      ? hslToHex({ h: darkHue, s: 0.28, l: 0.24 })
+      : isWarmIvoryBg
+        ? '#d5dce3'
+        : '#e2e8f0';
 
-  const defaultText = mode === 'dark' ? '#f1f5f9' : hslToHex({ h: darkHue, s: 0.35, l: 0.12 });
+  // Typography: Warm Ivory (#F5F2EA) + Silver Mist (#C7D0D9) in Dark; Midnight Navy (#101827) in Light
+  const defaultText =
+    mode === 'dark'
+      ? isWarmIvoryBg
+        ? lightAnchor
+        : '#f5f2ea'
+      : darkAnchor;
   const candidateText = palette.text ? normalizeHex(palette.text, defaultText) : defaultText;
   const textPrimary =
     getContrastRatio(surfaceBg, candidateText) >= 4.5
       ? candidateText
-      : pickReadableForeground(surfaceBg);
+      : pickReadableForeground(surfaceBg, darkAnchor);
+
+  const textSecondary =
+    mode === 'dark'
+      ? neutralHsl.l >= 0.72
+        ? neutralAnchor
+        : '#c7d0d9'
+      : '#3f4d63';
+
+  const textMuted = mode === 'dark' ? '#95a3b4' : '#64748b';
+
+  // Accessible soft badge/label foregrounds so gold & turquoise text stays readable on every surface
+  const primaryText =
+    getContrastRatio(surfaceBg, adjustedPrimary) >= 4.5
+      ? adjustedPrimary
+      : hslToHex({ h: primaryAdjHsl.h, s: Math.min(0.85, primaryAdjHsl.s), l: mode === 'dark' ? 0.64 : 0.31 });
+
+  const secondaryText =
+    getContrastRatio(surfaceBg, secondary) >= 4.5
+      ? secondary
+      : hslToHex({ h: sHsl.h, s: Math.max(0.65, sHsl.s), l: mode === 'dark' ? 0.56 : 0.29 });
 
   const pRgb = hexToRgb(adjustedPrimary);
   const sRgb = hexToRgb(secondary);
-  const softAlpha = mode === 'dark' ? 0.2 : 0.12;
+  const softAlpha = mode === 'dark' ? 0.18 : 0.12;
 
   return {
     '--brand-primary': adjustedPrimary,
     '--brand-primary-hover': primaryHover,
-    '--brand-primary-fg': pickReadableForeground(adjustedPrimary),
+    '--brand-primary-fg': pickReadableForeground(adjustedPrimary, darkAnchor),
     '--brand-primary-soft': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, ${softAlpha})`,
+    '--brand-primary-text': primaryText,
     '--brand-secondary': secondary,
-    '--brand-secondary-fg': pickReadableForeground(secondary),
+    '--brand-secondary-fg': pickReadableForeground(secondary, darkAnchor),
     '--brand-secondary-soft': `rgba(${sRgb.r}, ${sRgb.g}, ${sRgb.b}, ${softAlpha})`,
+    '--brand-secondary-text': secondaryText,
     '--brand-accent': accent,
     '--brand-dark': darkAnchor,
     '--brand-light': lightAnchor,
@@ -713,16 +769,17 @@ export function buildThemeTokens(
     '--input-background': inputBg,
     '--input-border': borderColor,
     '--table-header-bg': surfaceMuted,
-    '--table-row-hover': mode === 'dark' ? hslToHex({ h: darkHue, s: 0.24, l: 0.17 }) : '#f1f5f9',
+    '--table-row-hover': tableRowHover,
     '--text-primary': textPrimary,
-    '--text-secondary': mode === 'dark' ? '#94a3b8' : '#475569',
+    '--text-secondary': textSecondary,
+    '--text-muted': textMuted,
     '--border-color': borderColor,
     '--sidebar-background': sidebarBg,
-    '--sidebar-surface': sidebarIsDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(15, 23, 42, 0.06)',
+    '--sidebar-surface': sidebarIsDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(16, 24, 39, 0.06)',
     '--sidebar-text': sidebarFg,
-    '--sidebar-muted': sidebarIsDark ? '#94a3b8' : '#475569',
+    '--sidebar-muted': sidebarMuted,
     '--sidebar-active-bg': adjustedPrimary,
-    '--sidebar-active-text': pickReadableForeground(adjustedPrimary),
+    '--sidebar-active-text': pickReadableForeground(adjustedPrimary, darkAnchor),
     '--status-success': mode === 'dark' ? '#34d399' : '#047857',
     '--status-success-soft': mode === 'dark' ? 'rgba(52, 211, 153, 0.16)' : 'rgba(5, 150, 105, 0.12)',
     '--status-warning': mode === 'dark' ? '#fbbf24' : '#b45309',
@@ -736,6 +793,6 @@ export function buildThemeTokens(
 }
 
 function isWarmMuddyHex(hex: string): boolean {
-  const hsl = rgbToHsl(hexToRgb(normalizeHex(hex, '#0f172a')));
-  return hsl.s > 0.22 && hsl.h >= 20 && hsl.h <= 70 && hsl.l < 0.28;
+  const hsl = rgbToHsl(hexToRgb(normalizeHex(hex, '#101827')));
+  return hsl.s > 0.2 && hsl.h >= 20 && hsl.h <= 70 && hsl.l < 0.28;
 }

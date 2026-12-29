@@ -52,12 +52,12 @@ export function DashboardView(props: {
   }
 
   const kpis = [
-    { label: 'Total Sales', value: formatINR(dashboard.sales.total_sales_paise), icon: IndianRupee, accent: 'var(--brand-primary)', soft: 'var(--brand-primary-soft)' },
-    { label: 'Total Invoices', value: String(dashboard.counts.invoices), icon: Receipt, accent: 'var(--brand-secondary)', soft: 'var(--brand-secondary-soft)' },
+    { label: 'Total Sales', value: formatINR(dashboard.sales.total_sales_paise), icon: IndianRupee, accent: 'var(--brand-primary-text)', soft: 'var(--brand-primary-soft)' },
+    { label: 'Total Invoices', value: String(dashboard.counts.invoices), icon: Receipt, accent: 'var(--brand-secondary-text)', soft: 'var(--brand-secondary-soft)' },
     { label: 'Amount Received', value: formatINR(dashboard.sales.total_collected_paise), icon: CreditCard, accent: 'var(--status-success)', soft: 'var(--status-success-soft)' },
     { label: 'Outstanding Amount', value: formatINR(dashboard.sales.total_pending_paise), icon: Clock, accent: 'var(--status-warning)', soft: 'var(--status-warning-soft)' },
-    { label: 'Total Customers', value: String(dashboard.counts.customers), icon: Users, accent: 'var(--brand-secondary)', soft: 'var(--brand-secondary-soft)' },
-    { label: 'Pending Quotations', value: String(dashboard.counts.pending_quotations ?? dashboard.counts.quotations), icon: FileText, accent: 'var(--brand-primary)', soft: 'var(--brand-primary-soft)' }
+    { label: 'Total Customers', value: String(dashboard.counts.customers), icon: Users, accent: 'var(--brand-secondary-text)', soft: 'var(--brand-secondary-soft)' },
+    { label: 'Pending Quotations', value: String(dashboard.counts.pending_quotations ?? dashboard.counts.quotations), icon: FileText, accent: 'var(--brand-primary-text)', soft: 'var(--brand-primary-soft)' }
   ];
 
   const monthly = dashboard.monthly_revenue || [];
@@ -168,7 +168,7 @@ export function DashboardView(props: {
               <div className="flex items-center gap-3">
                 <div
                   className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                  style={{ backgroundColor: 'var(--brand-secondary-soft)', color: 'var(--brand-secondary)' }}
+                  style={{ backgroundColor: 'var(--brand-secondary-soft)', color: 'var(--brand-secondary-text)' }}
                 >
                   <TrendingUp size={18} />
                 </div>

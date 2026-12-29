@@ -41,7 +41,7 @@ function resolvePalette(b: Partial<BrandingProfile> | null): BrandPaletteInput {
   if (source === 'logo' && b?.generated_palette?.primary) {
     return b.generated_palette as unknown as BrandPaletteInput;
   }
-  const preset = THEME_PRESETS.find((p) => p.id === (b?.preset_id || 'classic')) || THEME_PRESETS[0];
+  const preset = THEME_PRESETS.find((p) => p.id === (b?.preset_id || 'arvika-heritage')) || THEME_PRESETS[0];
   return preset.palette;
 }
 

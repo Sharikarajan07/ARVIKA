@@ -101,16 +101,25 @@ export function LogoUploader(props: {
             <span className="text-[11px] text-slate-500">Light Background / A4 Print Preview</span>
           </div>
 
-          <div className="rounded-xl border p-4 bg-slate-900 text-slate-100 flex flex-col items-center justify-center min-h-[124px] gap-2" style={{ borderColor: 'var(--border-color)' }}>
+          <div
+            className="rounded-xl border p-4 flex flex-col items-center justify-center min-h-[124px] gap-2"
+            style={{
+              backgroundColor: 'var(--sidebar-background)',
+              color: 'var(--sidebar-text)',
+              borderColor: 'var(--border-color)'
+            }}
+          >
             {logoUrl ? (
               <img src={logoUrl} alt="Logo on dark background" className="max-h-20 max-w-[220px] object-contain" />
             ) : (
-              <div className="flex flex-col items-center text-slate-500 gap-1">
+              <div className="flex flex-col items-center gap-1" style={{ color: 'var(--sidebar-muted)' }}>
                 <ImageIcon size={24} strokeWidth={1.5} />
                 <span className="text-xs">No logo uploaded</span>
               </div>
             )}
-            <span className="text-[11px] text-slate-400">Dark Background / Sidebar Preview</span>
+            <span className="text-[11px]" style={{ color: 'var(--sidebar-muted)' }}>
+              Dark Background / Sidebar Preview
+            </span>
           </div>
         </div>
 

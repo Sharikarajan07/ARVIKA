@@ -124,7 +124,9 @@ test('Color extraction & dynamic theme engine: gold+turquoise+navy logo, light/d
   const lightTokens = buildThemeTokens(palette, 'light');
   const darkTokens = buildThemeTokens(palette, 'dark');
 
-  assert.notEqual(lightTokens['--sidebar-background'], darkTokens['--sidebar-background']);
+  assert.ok(lightTokens['--sidebar-background'] && !rgbToHsl(hexToRgb(lightTokens['--sidebar-background'])).s ? true : rgbToHsl(hexToRgb(lightTokens['--sidebar-background'])).l <= 0.22);
+  assert.ok(rgbToHsl(hexToRgb(darkTokens['--sidebar-background'])).l <= 0.22);
+  assert.notEqual(lightTokens['--header-background'], darkTokens['--header-background']);
   assert.notEqual(lightTokens['--app-background'], darkTokens['--app-background']);
   assert.notEqual(lightTokens['--surface-background'], darkTokens['--surface-background']);
   assert.notEqual(darkTokens['--app-background'], darkTokens['--surface-background']);
@@ -146,7 +148,32 @@ test('Color extraction & dynamic theme engine: gold+turquoise+navy logo, light/d
   const greenPalette = extractPaletteFromRgba(greenRgba);
   const greenHsl = rgbToHsl(hexToRgb(greenPalette.primary));
   assert.ok(greenHsl.h >= 110 && greenHsl.h <= 170, `Expected green hue, got ${greenHsl.h}`);
-  assert.equal(THEME_PRESETS.length, 6);
+  assert.equal(THEME_PRESETS.length, 7);
+
+  // 4. Verify ARVIKA Gold & Navy recommended starting preset in both Light & Dark modes
+  const heritage = THEME_PRESETS.find((p) => p.id === 'arvika-heritage');
+  assert.ok(heritage, 'ARVIKA Gold & Navy preset must exist');
+  const hLight = buildThemeTokens(heritage.palette, 'light');
+  const hDark = buildThemeTokens(heritage.palette, 'dark');
+
+  assert.equal(hLight['--brand-primary'], '#d4a43a');
+  assert.equal(hLight['--brand-secondary'], '#087f91');
+  assert.equal(hLight['--sidebar-background'], '#101827');
+  assert.equal(hLight['--app-background'], '#f5f2ea');
+  assert.equal(hLight['--surface-background'], '#ffffff');
+  assert.equal(hLight['--text-primary'], '#101827');
+
+  assert.equal(hDark['--brand-primary'], '#d4a43a');
+  assert.equal(hDark['--brand-secondary'], '#087f91');
+  assert.equal(hDark['--sidebar-background'], '#101827');
+  assert.equal(hDark['--header-background'], '#101827');
+  assert.equal(hDark['--app-background'], '#0b1220');
+  assert.equal(hDark['--surface-background'], '#172438');
+  assert.equal(hDark['--text-primary'], '#f5f2ea');
+  assert.equal(hDark['--text-secondary'], '#c7d0d9');
+  assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--text-primary']) >= 4.5);
+  assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--brand-secondary-text']) >= 4.5);
+  assert.ok(getContrastRatio(hLight['--surface-background'], hLight['--brand-primary-text']) >= 4.5);
 });
 
 test('Image validation: PNG/JPG/WebP accepted; executables, bad dimensions, MIME mismatches rejected', () => {

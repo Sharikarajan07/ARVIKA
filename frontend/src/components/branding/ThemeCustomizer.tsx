@@ -40,7 +40,7 @@ export function ThemeCustomizer(props: {
   const [regenerating, setRegenerating] = useState(false);
 
   const currentSource: ThemeSource = previewOverride?.theme_source ?? branding?.theme_source ?? 'preset';
-  const currentPreset: string = previewOverride?.preset_id ?? branding?.preset_id ?? 'classic';
+  const currentPreset: string = previewOverride?.preset_id ?? branding?.preset_id ?? 'arvika-heritage';
   const hasLogo = Boolean(branding?.has_logo);
   const hasLogoPalette = Boolean(branding?.generated_palette?.primary);
 
@@ -49,12 +49,12 @@ export function ThemeCustomizer(props: {
   }
 
   function handleColorChange(key: keyof BrandPaletteInput, val: string) {
-    const baseManual = (previewOverride?.manual_palette ||
+      const baseManual = (previewOverride?.manual_palette ||
       branding?.manual_palette || {
         primary: activePalette.primary,
         secondary: activePalette.secondary,
         accent: activePalette.accent,
-        dark: activePalette.dark || activePalette.sidebar || '#0f172a'
+        dark: activePalette.dark || activePalette.sidebar || '#101827'
       }) as Record<string, string>;
 
     const nextManual: Record<string, string> = { ...baseManual, [key]: val };
@@ -178,7 +178,7 @@ export function ThemeCustomizer(props: {
                       primary: activePalette.primary,
                       secondary: activePalette.secondary,
                       accent: activePalette.accent,
-                      dark: activePalette.dark || activePalette.sidebar || '#0f172a'
+                      dark: activePalette.dark || activePalette.sidebar || '#101827'
                     }) as Record<string, string>
                 })
               }
@@ -201,7 +201,7 @@ export function ThemeCustomizer(props: {
                   type="button"
                   onClick={handleRegenerateFromLogo}
                   className="text-xs font-medium hover:underline cursor-pointer"
-                  style={{ color: 'var(--brand-primary)' }}
+                  style={{ color: 'var(--brand-primary-text)' }}
                 >
                   Upgrade palette from logo now →
                 </button>
@@ -277,21 +277,21 @@ export function ThemeCustomizer(props: {
                 previewOverride?.manual_palette?.[key] ||
                 (currentSource === 'manual' ? branding?.manual_palette?.[key] : undefined) ||
                 activePalette[key] ||
-                (key === 'dark'
-                  ? activePalette.sidebar || '#0f172a'
+                    (key === 'dark'
+                  ? activePalette.sidebar || '#101827'
                   : key === 'background'
                     ? themeMode === 'dark'
-                      ? '#0f172a'
-                      : '#f6f7fa'
+                      ? '#0b1220'
+                      : '#f5f2ea'
                     : key === 'surface'
                       ? themeMode === 'dark'
-                        ? '#172033'
+                        ? '#172438'
                         : '#ffffff'
                       : key === 'text'
                         ? themeMode === 'dark'
-                          ? '#f1f5f9'
-                          : '#0f172a'
-                        : '#2563eb');
+                          ? '#f5f2ea'
+                          : '#101827'
+                        : '#d4a43a');
               const validHex = normalizeHex(currentHex);
               return (
                 <div

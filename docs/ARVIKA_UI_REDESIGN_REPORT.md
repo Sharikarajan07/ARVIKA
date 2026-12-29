@@ -82,13 +82,13 @@
 | Test Suite | Status | Details |
 | :--- | :---: | :--- |
 | Backend `typecheck` & `build` | **PASS** | `tsc --noEmit` & `tsc` exited `0` |
-| Frontend `typecheck` & `build` | **PASS** | `tsc --noEmit` exited `0`; Vite transformed `2259` modules in `430ms` (`dist/assets/index-48BOKd2r.js` 390.79 kB, `index-CtgQy0OX.css` 34.11 kB) |
-| `tests/branding_theme.test.js` (3 suites) | **PASS** | Gold+turquoise+navy extraction, light/dark sync, no brown sidebar, contrast, PNG/JPG/WebP + executable/size/MIME validation, upload/replace/delete, backup/restore, business isolation |
-| `tests/phase0.test.js` (3 suites) | **PASS** | DB init, migrations, FK/WAL/rollback, scrypt, localhost security, backup/restore |
+| Frontend `typecheck` & `build` | **PASS** | `tsc --noEmit` exited `0`; Vite transformed `2259` modules in `297ms` (`dist/assets/index-DtF7pupP.js` 391.80 kB, `index-DRkCSm8k.css` 34.15 kB) |
+| `tests/branding_theme.test.js` (3 suites) | **PASS** | Gold+turquoise+navy logo extraction, `arvika-heritage` Gold (`#d4a43a`)/Turquoise (`#087f91`)/Midnight Navy (`#101827`)/Deep Ocean (`#172438`)/Dark Bg (`#0b1220`)/Warm Ivory (`#f5f2ea`)/Silver Mist (`#c7d0d9`) Light & Dark WCAG checks, contrast, image validation, upload/replace/delete, backup/restore, isolation |
+| `tests/phase0.test.js` (3 suites) | **PASS** | DB init, migrations, FK/WAL/rollback, scrypt, localhost security, backup & restore |
 | `tests/phase1.test.js` (2 suites) | **PASS** | Money/GST engine, catalog, quotation→invoice, payments, reports, audit |
 | `tests/phase1_sqft.test.js` (3 suites) | **PASS** | Sqft measurements, ft+in, decimals, material estimates, pricing, save/edit/convert |
-| Live server health (`127.0.0.1:43127`) | **PASS** | `/api/health` returned `{"status":"ok","version":"0.1.0"}` serving updated `frontend/dist` |
-| **Total Automated Suites** | **11 / 11 PASS** | `0` failed, `0` skipped (`820.77ms`) |
+| Live server startup (`127.0.0.1:43127`) | **PASS** | Node `v24.24.0` LTS listening on `127.0.0.1:43127` serving updated `frontend/dist` (`0` migration errors) |
+| **Total Automated Suites** | **11 / 11 PASS** | `0` failed, `0` skipped (`982.93ms`) |
 
 ## 14. Manual Test Instructions
 1. Build and start locally:
@@ -118,6 +118,13 @@
 - **A4 Print (`PrintDocumentModal.tsx`)**: Refined A4 portrait executive header with brand rule, `object-contain` logo box, monospace document badge, clean tables, and strict preservation of white `#ffffff` paper and disabled-GST column hiding.
 - **Settings (`ReportsAndSettings.tsx`, `ThemeCustomizer.tsx`, `LogoUploader.tsx`)**: Added vertical left sub-tab rail in Settings (`Business Branding & Appearance`, `Business Profile & GST`, `Categories & Units`, `Backup & Restore`) and a 1-click **Upgrade palette from logo now →** banner in `ThemeCustomizer.tsx` when an older stored palette lacks `dark`.
 
-## 18. Git Commit Hash
+## 18. ARVIKA Gold, Ocean Turquoise & Midnight Navy Branding Update (2026-12-29)
+- Added recommended starting preset **`ARVIKA Gold & Navy`** (`id: 'arvika-heritage'`, first in `THEME_PRESETS` and default preset for new `business_branding` rows in `backend/src/routes/branding.ts`) using the coordinated palette: Primary Gold `#d4a43a`, Secondary Turquoise `#087f91`, Accent `#0ea5b7`, Midnight Navy `#101827`, Deep Ocean `#172438`, Main Dark Background `#0b1220`, Warm Ivory `#f5f2ea`, White `#ffffff`, Silver Mist `#c7d0d9`.
+- **Dark Mode**: Navy sidebar & header (`#101827`), Main Dark Background (`#0b1220`), Deep Ocean lighter navy cards/modals (`#172438`), Primary Gold buttons/active navigation (`#d4a43a` with `#101827` text), Secondary Turquoise accents (`#087f91` / `#29b8cc` accessible text), Warm Ivory (`#f5f2ea`) & Silver Mist (`#c7d0d9`) typography.
+- **Light Mode**: Navy sidebar (`#101827`), Warm Ivory page background (`#f5f2ea`), White cards/header (`#ffffff`), Gold primary actions (`#d4a43a`), Turquoise secondary accents (`#087f91`), and Midnight Navy typography (`#101827`).
+- Generalized `buildThemeTokens` and `extractPaletteFromRgba` (with `--brand-primary-text`, `--brand-secondary-text`, and `--text-muted` WCAG AA tokens) so arbitrary uploaded logos still derive their own custom brand colors dynamically without hardcoding ARVIKA colors.
+
+## 19. Git Commit Hash
 - Baseline checkpoint tag: `ui-redesign-baseline` (`8a81689`)
-- Latest commit created immediately following this updated report on branch `main`.
+- Redesign commit: `4f93cd4`
+- Gold/Turquoise/Navy branding commit created immediately following this report on branch `main`.
