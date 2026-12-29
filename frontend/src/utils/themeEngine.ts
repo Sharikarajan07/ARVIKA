@@ -371,41 +371,48 @@ export function extractPaletteFromRgba(
     });
 
   // Pick Primary
-  let primaryCluster = chromatic[0] || merged.find((c) => !isPaddingBg(c)) || merged[0];
+  const primaryCluster = chromatic[0] || merged.find((c) => !isPaddingBg(c)) || merged[0];
   const pHsl = primaryCluster.hsl;
+  const isWarmGoldHue = pHsl.h >= 24 && pHsl.h <= 58;
   const primaryHex =
     chromatic.length > 0
       ? hslToHex({
           h: pHsl.h,
-          s: Math.max(0.42, Math.min(0.92, pHsl.s)),
-          l: Math.max(0.32, Math.min(0.58, pHsl.l))
+          s: isWarmGoldHue ? Math.max(0.72, Math.min(0.95, pHsl.s)) : Math.max(0.48, Math.min(0.92, pHsl.s)),
+          l: isWarmGoldHue ? Math.max(0.46, Math.min(0.56, pHsl.l)) : Math.max(0.36, Math.min(0.56, pHsl.l))
         })
       : hslToHex({ h: pHsl.h, s: 0.15, l: 0.38 });
 
-  // Pick Secondary: prefer a distinct hue/color from Primary (e.g. turquoise alongside gold!)
+  // Pick Secondary: strongly prefer a distinct contrasting hue (e.g., turquoise/blue alongside gold)
+  const secondaryCandidates = chromatic
+    .filter((c) => c !== primaryCluster && (hueDistance(c.hsl.h, pHsl.h) >= 45 || colorDistance(c.rgb, primaryCluster.rgb) >= 95))
+    .sort((a, b) => {
+      const aHueBonus = hueDistance(a.hsl.h, pHsl.h) >= 75 ? 3.5 : 1.0;
+      const bHueBonus = hueDistance(b.hsl.h, pHsl.h) >= 75 ? 3.5 : 1.0;
+      const aScore = a.count * (0.5 + a.hsl.s * 2.0) * aHueBonus;
+      const bScore = b.count * (0.5 + b.hsl.s * 2.0) * bHueBonus;
+      return bScore - aScore;
+    });
+
   const secondaryCluster =
-    chromatic.find(
-      (c) =>
-        hueDistance(c.hsl.h, pHsl.h) >= 35 ||
-        colorDistance(c.rgb, primaryCluster.rgb) >= 80
-    ) ||
+    secondaryCandidates[0] ||
     merged.find(
       (c) =>
         !isPaddingBg(c) &&
         c.hsl.l > 0.22 &&
         c.hsl.l < 0.78 &&
-        colorDistance(c.rgb, primaryCluster.rgb) >= 70
+        colorDistance(c.rgb, primaryCluster.rgb) >= 75
     );
 
   const secondaryHex = secondaryCluster
     ? hslToHex({
         h: secondaryCluster.hsl.h,
-        s: Math.max(0.38, secondaryCluster.hsl.s),
-        l: Math.max(0.32, Math.min(0.52, secondaryCluster.hsl.l))
+        s: Math.max(0.48, secondaryCluster.hsl.s),
+        l: Math.max(0.36, Math.min(0.5, secondaryCluster.hsl.l))
       })
     : hslToHex({
-        h: (pHsl.h + 170) % 360,
-        s: Math.max(0.45, Math.min(0.75, pHsl.s)),
+        h: (pHsl.h + 150) % 360,
+        s: 0.62,
         l: 0.4
       });
 
@@ -580,14 +587,23 @@ export function buildThemeTokens(
   palette: BrandPaletteInput,
   mode: ThemeMode
 ): ThemeCssVariables {
-  const primary = normalizeHex(palette.primary, '#2563eb');
+  const primary = normalizeHex(palette.primary, '#d49b17');
   const pHsl = rgbToHsl(hexToRgb(primary));
+  const isWarmGold = pHsl.h >= 24 && pHsl.h <= 58;
 
-  // Adjust primary lightness only if needed for crisp visibility in light/dark mode
+  // Lift shaded warm amber/gold into luminous metallic gold rather than muddy brown
   const adjustedPrimary =
     mode === 'dark'
-      ? hslToHex({ h: pHsl.h, s: Math.max(pHsl.s, 0.52), l: Math.max(0.5, Math.min(0.62, pHsl.l)) })
-      : hslToHex({ h: pHsl.h, s: pHsl.s, l: Math.max(0.32, Math.min(0.56, pHsl.l)) });
+      ? hslToHex({
+          h: pHsl.h,
+          s: Math.max(pHsl.s, isWarmGold ? 0.78 : 0.52),
+          l: isWarmGold ? Math.max(0.52, Math.min(0.6, pHsl.l + 0.08)) : Math.max(0.5, Math.min(0.62, pHsl.l))
+        })
+      : hslToHex({
+          h: pHsl.h,
+          s: isWarmGold ? Math.max(pHsl.s, 0.72) : pHsl.s,
+          l: isWarmGold ? Math.max(0.46, Math.min(0.55, pHsl.l)) : Math.max(0.34, Math.min(0.54, pHsl.l))
+        });
 
   const primaryHover = hslToHex({
     h: pHsl.h,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Calculator, Plus, Ruler, Trash2 } from 'lucide-react';
+import { Calculator, CheckCircle2, Layers, Package, Plus, Ruler, Trash2 } from 'lucide-react';
 import {
   api,
   type CalculatedMaterialRecord,
@@ -7,7 +7,7 @@ import {
   type MaterialEstimateInputDto,
   type MeasurementInputDto
 } from '../api';
-import { Button } from './ui/Primitives';
+import { Badge, Button } from './ui/Primitives';
 
 export interface GeneratedWorkLine {
   item_name: string;
@@ -129,195 +129,354 @@ export function SqftCalculator(props: {
     });
   }
 
+  const selectedCount = workItems.filter((w) => w.selected).length;
+
   return (
     <div
-      className="rounded-xl border p-4 space-y-4"
+      className="rounded-2xl border p-5 space-y-5"
       style={{
         backgroundColor: 'var(--surface-muted)',
         borderColor: 'var(--brand-primary)'
       }}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
+      {/* Header + Total Area Summary Pill */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
           <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center"
+            className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
             style={{ backgroundColor: 'var(--brand-primary-soft)', color: 'var(--brand-primary)' }}
           >
-            <Ruler size={16} strokeWidth={1.75} />
+            <Ruler size={18} strokeWidth={1.85} />
           </div>
           <div>
-            <h3 className="text-sm font-semibold">Square-Feet &amp; Epoxy Flooring Calculator</h3>
-            <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-              Enter room dimensions (Decimal Feet or Feet &amp; Inches), choose applicable epoxy work items, and generate lines.
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-bold">Square-Feet &amp; Epoxy Flooring Calculator</h3>
+              <Badge tone="secondary">Precision Area Engine</Badge>
+            </div>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              Step 1: Measure rooms · Step 2: Select epoxy work items &amp; rates · Step 3: Optional material estimates
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={() =>
-            setSections((p) => [
-              ...p,
-              { section_name: '', unit_mode: 'decimal_ft', length_ft: '', length_in: '0', width_ft: '', width_in: '0' }
-            ])
-          }
+
+        <div
+          className="themed-surface rounded-xl border px-4 py-2 flex items-center gap-3"
+          style={{ borderColor: preview ? 'var(--brand-secondary)' : 'var(--border-color)' }}
         >
-          <Plus size={14} />
-          <span>Add Room</span>
-        </Button>
-      </div>
-
-      {/* Room Measurements */}
-      <div className="space-y-2">
-        {sections.map((s, idx) => (
-          <div
-            key={idx}
-            className="themed-surface grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2.5 rounded-lg border"
-            style={{ borderColor: 'var(--border-color)' }}
-          >
-            <input
-              placeholder="Section (e.g. Hall)"
-              value={s.section_name}
-              onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, section_name: e.target.value } : x)))}
-              className="themed-input md:col-span-3 rounded-md px-2.5 py-1.5 text-xs"
-            />
-            <select
-              value={s.unit_mode}
-              onChange={(e) =>
-                setSections((p) =>
-                  p.map((x, i) => (i === idx ? { ...x, unit_mode: e.target.value as 'decimal_ft' | 'ft_in' } : x))
-                )
-              }
-              className="themed-input md:col-span-2 rounded-md px-2 py-1.5 text-xs"
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
+              Total Measured Area
+            </p>
+            <p
+              className="text-base font-bold tabular-nums"
+              style={{ color: preview ? 'var(--brand-secondary)' : 'var(--text-primary)' }}
             >
-              <option value="decimal_ft">Decimal Feet</option>
-              <option value="ft_in">Feet &amp; Inches</option>
-            </select>
-
-            {s.unit_mode === 'decimal_ft' ? (
-              <>
-                <input
-                  placeholder="Length (ft)"
-                  value={s.length_ft}
-                  onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
-                  className="themed-input md:col-span-2 rounded-md px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  placeholder="Width (ft)"
-                  value={s.width_ft}
-                  onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
-                  className="themed-input md:col-span-2 rounded-md px-2.5 py-1.5 text-xs"
-                />
-              </>
-            ) : (
-              <>
-                <div className="md:col-span-2 flex gap-1">
-                  <input placeholder="L ft" value={s.length_ft} onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))} className="themed-input w-1/2 rounded-md px-1.5 py-1.5 text-xs" />
-                  <input placeholder="L in" value={s.length_in || ''} onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_in: e.target.value } : x)))} className="themed-input w-1/2 rounded-md px-1.5 py-1.5 text-xs" />
-                </div>
-                <div className="md:col-span-2 flex gap-1">
-                  <input placeholder="W ft" value={s.width_ft} onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))} className="themed-input w-1/2 rounded-md px-1.5 py-1.5 text-xs" />
-                  <input placeholder="W in" value={s.width_in || ''} onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_in: e.target.value } : x)))} className="themed-input w-1/2 rounded-md px-1.5 py-1.5 text-xs" />
-                </div>
-              </>
-            )}
-
-            <div className="md:col-span-2 text-xs text-right font-semibold">
-              {preview?.measurements[idx] ? `${formatArea(preview.measurements[idx].area_milli_sqft)} sqft` : '—'}
-            </div>
-            <button
-              type="button"
-              disabled={sections.length === 1}
-              onClick={() => setSections((p) => p.filter((_, i) => i !== idx))}
-              className="md:col-span-1 hover:underline disabled:opacity-30 flex justify-end cursor-pointer"
-              style={{ color: 'var(--status-danger)' }}
-              title="Remove room"
-            >
-              <Trash2 size={14} />
-            </button>
+              {preview ? `${formatArea(preview.totalAreaMilliSqft)} sqft` : 'Not calculated yet'}
+            </p>
           </div>
-        ))}
+          <Button type="button" variant="secondary" size="sm" disabled={calculating} onClick={runBackendCalculation}>
+            <Calculator size={14} />
+            <span>{calculating ? 'Calculating...' : 'Calculate Area'}</span>
+          </Button>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <Button type="button" variant="secondary" size="sm" disabled={calculating} onClick={runBackendCalculation}>
-          <Calculator size={14} />
-          <span>{calculating ? 'Calculating...' : 'Calculate Total Area'}</span>
-        </Button>
-        {preview && (
-          <p className="text-sm font-bold" style={{ color: 'var(--brand-primary)' }}>
-            Total Measured Area: {formatArea(preview.totalAreaMilliSqft)} sqft
-          </p>
-        )}
+      {/* Step 1: Room Measurements */}
+      <div className="themed-surface rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-color)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              className="w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center"
+              style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
+            >
+              1
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wider">Room &amp; Section Measurements</p>
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() =>
+              setSections((p) => [
+                ...p,
+                { section_name: '', unit_mode: 'decimal_ft', length_ft: '', length_in: '0', width_ft: '', width_in: '0' }
+              ])
+            }
+          >
+            <Plus size={14} />
+            <span>Add Room / Section</span>
+          </Button>
+        </div>
+
+        <div className="space-y-2">
+          {sections.map((s, idx) => (
+            <div
+              key={idx}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl border"
+              style={{ backgroundColor: 'var(--surface-muted)', borderColor: 'var(--border-color)' }}
+            >
+              <div className="md:col-span-3">
+                <input
+                  placeholder="Section name (e.g. Hall)"
+                  value={s.section_name}
+                  onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, section_name: e.target.value } : x)))}
+                  className="themed-input w-full rounded-lg px-2.5 py-1.5 text-xs"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <select
+                  value={s.unit_mode}
+                  onChange={(e) =>
+                    setSections((p) =>
+                      p.map((x, i) => (i === idx ? { ...x, unit_mode: e.target.value as 'decimal_ft' | 'ft_in' } : x))
+                    )
+                  }
+                  className="themed-input w-full rounded-lg px-2 py-1.5 text-xs"
+                >
+                  <option value="decimal_ft">Decimal Feet</option>
+                  <option value="ft_in">Feet &amp; Inches</option>
+                </select>
+              </div>
+
+              {s.unit_mode === 'decimal_ft' ? (
+                <>
+                  <div className="md:col-span-2">
+                    <input
+                      placeholder="Length (ft)"
+                      value={s.length_ft}
+                      onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
+                      className="themed-input w-full rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <input
+                      placeholder="Width (ft)"
+                      value={s.width_ft}
+                      onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
+                      className="themed-input w-full rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="md:col-span-2 flex gap-1.5">
+                    <input
+                      placeholder="L ft"
+                      value={s.length_ft}
+                      onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
+                      className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
+                    />
+                    <input
+                      placeholder="L in"
+                      value={s.length_in || ''}
+                      onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_in: e.target.value } : x)))}
+                      className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                  <div className="md:col-span-2 flex gap-1.5">
+                    <input
+                      placeholder="W ft"
+                      value={s.width_ft}
+                      onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
+                      className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
+                    />
+                    <input
+                      placeholder="W in"
+                      value={s.width_in || ''}
+                      onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_in: e.target.value } : x)))}
+                      className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="md:col-span-2 text-xs text-right font-semibold tabular-nums">
+                {preview?.measurements[idx] ? (
+                  <span style={{ color: 'var(--brand-secondary)' }}>
+                    {formatArea(preview.measurements[idx].area_milli_sqft)} sqft
+                  </span>
+                ) : (
+                  <span style={{ color: 'var(--text-muted)' }}>— sqft</span>
+                )}
+              </div>
+              <div className="md:col-span-1 flex justify-end">
+                <button
+                  type="button"
+                  disabled={sections.length === 1}
+                  onClick={() => setSections((p) => p.filter((_, i) => i !== idx))}
+                  className="p-1.5 rounded-lg disabled:opacity-30 cursor-pointer"
+                  style={{ color: 'var(--status-danger)' }}
+                  title="Remove room"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
       </div>
 
-      {/* Epoxy Work Breakdown */}
-      <div className="themed-surface border rounded-lg p-3 space-y-2" style={{ borderColor: 'var(--border-color)' }}>
-        <p className="text-xs font-semibold">Select Applicable Epoxy Work Items &amp; Enter Rates</p>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+      {/* Step 2: Epoxy Work Breakdown */}
+      <div className="themed-surface rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-color)' }}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              className="w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center"
+              style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
+            >
+              2
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
+              <Layers size={13} />
+              <span>Applicable Epoxy Work Breakdown &amp; Rates</span>
+            </p>
+          </div>
+          <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            {selectedCount} of {workItems.length} selected
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
           {workItems.map((w, idx) => (
-            <div key={w.key} className="flex items-center gap-2 text-xs border rounded-md p-2" style={{ borderColor: 'var(--border-color)' }}>
+            <label
+              key={w.key}
+              className="flex items-center gap-2.5 text-xs rounded-xl border p-2.5 transition-colors cursor-pointer"
+              style={{
+                borderColor: w.selected ? 'var(--brand-primary)' : 'var(--border-color)',
+                backgroundColor: w.selected ? 'var(--brand-primary-soft)' : 'var(--surface-background)'
+              }}
+            >
               <input
                 type="checkbox"
                 checked={w.selected}
                 onChange={(e) => setWorkItems((p) => p.map((x, i) => (i === idx ? { ...x, selected: e.target.checked } : x)))}
               />
               <span className="flex-1 font-medium">{w.label}</span>
-              <span className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>{w.defaultUnit}</span>
+              <Badge tone={w.defaultUnit === 'SQFT' ? 'brand' : 'neutral'}>{w.defaultUnit}</Badge>
               <input
                 placeholder="Rate ₹"
                 value={w.rateRupees}
-                onChange={(e) => setWorkItems((p) => p.map((x, i) => (i === idx ? { ...x, rateRupees: e.target.value, selected: true } : x)))}
-                className="themed-input w-20 rounded px-2 py-1 text-xs"
+                onClick={(e) => e.stopPropagation()}
+                onChange={(e) =>
+                  setWorkItems((p) => p.map((x, i) => (i === idx ? { ...x, rateRupees: e.target.value, selected: true } : x)))
+                }
+                className="themed-input w-24 rounded-lg px-2 py-1 text-xs tabular-nums"
               />
               {props.gstEnabled && (
                 <select
                   value={w.gstPct}
+                  onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setWorkItems((p) => p.map((x, i) => (i === idx ? { ...x, gstPct: e.target.value } : x)))}
-                  className="themed-input w-16 rounded px-1 py-1 text-xs"
+                  className="themed-input w-16 rounded-lg px-1.5 py-1 text-xs"
                 >
-                  <option value="0">0%</option><option value="5">5%</option><option value="12">12%</option><option value="18">18%</option><option value="28">28%</option>
+                  <option value="0">0%</option>
+                  <option value="5">5%</option>
+                  <option value="12">12%</option>
+                  <option value="18">18%</option>
+                  <option value="28">28%</option>
                 </select>
               )}
-            </div>
+            </label>
           ))}
         </div>
       </div>
 
-      {/* Optional Material & Consumption Estimation */}
-      <div className="themed-surface border rounded-lg p-3 space-y-2" style={{ borderColor: 'var(--border-color)' }}>
-        <div className="flex justify-between items-center">
-          <p className="text-xs font-semibold">Optional Material Consumption Estimate (Internal Reference)</p>
-          <button
-            type="button"
-            onClick={() => setMaterials((p) => [...p, { material_name: '', unit_code: 'LTR', coverage_sqft_per_unit: '', notes: '' }])}
-            className="text-xs font-medium hover:underline cursor-pointer"
-            style={{ color: 'var(--brand-primary)' }}
-          >
-            + Add Material
-          </button>
-        </div>
-        {materials.map((m, idx) => (
-          <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center">
-            <input placeholder="Material (e.g. Primer)" value={m.material_name} onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, material_name: e.target.value } : x)))} className="themed-input md:col-span-4 rounded px-2 py-1 text-xs" />
-            <input placeholder="Unit (LTR/KG)" value={m.unit_code} onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, unit_code: e.target.value } : x)))} className="themed-input md:col-span-2 rounded px-2 py-1 text-xs" />
-            <input placeholder="Coverage (sqft/unit)" value={m.coverage_sqft_per_unit} onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, coverage_sqft_per_unit: e.target.value } : x)))} className="themed-input md:col-span-3 rounded px-2 py-1 text-xs" />
-            <div className="md:col-span-2 text-xs font-medium">
-              {preview?.materialEstimates[idx]
-                ? `Est: ${formatArea(preview.materialEstimates[idx].estimated_qty_milli)} ${preview.materialEstimates[idx].unit_code}`
-                : '—'}
-            </div>
-            <button type="button" onClick={() => setMaterials((p) => p.filter((_, i) => i !== idx))} className="md:col-span-1 text-xs hover:underline text-right cursor-pointer" style={{ color: 'var(--status-danger)' }}>
-              Remove
-            </button>
+      {/* Step 3: Optional Material & Consumption Estimation */}
+      <div className="themed-surface rounded-xl border p-4 space-y-3" style={{ borderColor: 'var(--border-color)' }}>
+        <div className="flex flex-wrap justify-between items-center gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              className="w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center"
+              style={{ backgroundColor: 'var(--brand-secondary)', color: 'var(--brand-secondary-fg)' }}
+            >
+              3
+            </span>
+            <p className="text-xs font-semibold uppercase tracking-wider flex items-center gap-1.5">
+              <Package size={13} />
+              <span>Material Consumption Estimate</span>
+            </p>
+            <Badge tone="neutral">Internal Reference Only</Badge>
           </div>
-        ))}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() =>
+              setMaterials((p) => [...p, { material_name: '', unit_code: 'LTR', coverage_sqft_per_unit: '', notes: '' }])
+            }
+          >
+            <Plus size={14} />
+            <span>Add Material</span>
+          </Button>
+        </div>
+
+        {materials.length === 0 ? (
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Optional: add Primer, Base Coat, or Clear Coat coverage rates (sqft/unit) to estimate material quantities separately from customer billing. Inventory is not modified.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {materials.map((m, idx) => (
+              <div
+                key={idx}
+                className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2 rounded-xl border"
+                style={{ backgroundColor: 'var(--surface-muted)', borderColor: 'var(--border-color)' }}
+              >
+                <input
+                  placeholder="Material (e.g. Primer)"
+                  value={m.material_name}
+                  onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, material_name: e.target.value } : x)))}
+                  className="themed-input md:col-span-4 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  placeholder="Unit (LTR/KG)"
+                  value={m.unit_code}
+                  onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, unit_code: e.target.value } : x)))}
+                  className="themed-input md:col-span-2 rounded-lg px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  placeholder="Coverage (sqft/unit)"
+                  value={m.coverage_sqft_per_unit}
+                  onChange={(e) =>
+                    setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, coverage_sqft_per_unit: e.target.value } : x)))
+                  }
+                  className="themed-input md:col-span-3 rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                />
+                <div className="md:col-span-2 text-xs font-semibold tabular-nums text-right">
+                  {preview?.materialEstimates[idx] ? (
+                    <span style={{ color: 'var(--brand-secondary)' }}>
+                      {formatArea(preview.materialEstimates[idx].estimated_qty_milli)} {preview.materialEstimates[idx].unit_code}
+                    </span>
+                  ) : (
+                    <span style={{ color: 'var(--text-muted)' }}>—</span>
+                  )}
+                </div>
+                <div className="md:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setMaterials((p) => p.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg cursor-pointer"
+                    style={{ color: 'var(--status-danger)' }}
+                    title="Remove material"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="flex justify-end">
-        <Button type="button" size="sm" onClick={handleGenerateLines}>
-          Generate Quotation Line Items
+      {/* Action Footer */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <p className="text-xs flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
+          <CheckCircle2 size={14} style={{ color: 'var(--brand-secondary)' }} />
+          <span>Generated lines remain editable before saving your quotation.</span>
+        </p>
+        <Button type="button" size="sm" disabled={calculating} onClick={handleGenerateLines}>
+          <span>Generate {selectedCount > 0 ? `${selectedCount} ` : ''}Quotation Line Items</span>
         </Button>
       </div>
     </div>

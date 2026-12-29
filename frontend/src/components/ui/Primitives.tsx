@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 export function Card(props: { children: ReactNode; className?: string; padding?: string }) {
   return (
     <section
-      className={`themed-surface border rounded-xl ${props.padding || 'p-5'} ${props.className || ''}`}
+      className={`themed-surface border rounded-2xl ${props.padding || 'p-5'} ${props.className || ''}`}
       style={{ borderColor: 'var(--border-color)' }}
     >
       {props.children}
@@ -13,9 +13,9 @@ export function Card(props: { children: ReactNode; className?: string; padding?:
 
 export function PageHeader(props: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="flex flex-wrap items-center justify-between gap-4 pb-1">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text-primary)' }}>
+        <h2 className="text-xl font-bold tracking-tight" style={{ color: 'var(--text-primary)' }}>
           {props.title}
         </h2>
         {props.subtitle && (
@@ -24,7 +24,7 @@ export function PageHeader(props: { title: string; subtitle?: string; actions?: 
           </p>
         )}
       </div>
-      {props.actions && <div className="flex items-center gap-2">{props.actions}</div>}
+      {props.actions && <div className="flex flex-wrap items-center gap-2">{props.actions}</div>}
     </div>
   );
 }

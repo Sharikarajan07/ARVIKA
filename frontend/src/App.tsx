@@ -26,6 +26,7 @@ import { InvoicesView, PaymentsView, QuotationsView } from './components/Documen
 import { PrintDocumentModal } from './components/PrintDocumentModal';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
 import { AuthPage } from './components/AuthPage';
+import { ConfirmDialog } from './components/ui/Modal';
 import { Card } from './components/ui/Primitives';
 
 type AuthScreen = 'loading' | 'setup' | 'login' | 'app' | 'stopped';
@@ -39,6 +40,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [confirmShutdown, setConfirmShutdown] = useState(false);
+  const [shuttingDown, setShuttingDown] = useState(false);
 
   // Auth forms
   const [username, setUsername] = useState('');
@@ -178,13 +181,20 @@ export default function App() {
     }
   }
 
-  async function handleShutdown() {
-    if (!window.confirm('Shut down ARVIKA backend and close database connections?')) return;
+  function handleShutdown() {
+    setConfirmShutdown(true);
+  }
+
+  async function confirmShutdownNow() {
+    setShuttingDown(true);
     try {
       await api.shutdownApp();
+      setConfirmShutdown(false);
       setScreen('stopped');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Shutdown failed');
+    } finally {
+      setShuttingDown(false);
     }
   }
 
@@ -423,6 +433,17 @@ export default function App() {
           onClose={() => setPrintState(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={confirmShutdown}
+        title="Exit ARVIKA"
+        description="Shut down the local Node.js backend and cleanly close all SQLite database connections?"
+        confirmLabel="Shut Down Server"
+        danger
+        busy={shuttingDown}
+        onCancel={() => setConfirmShutdown(false)}
+        onConfirm={confirmShutdownNow}
+      />
     </div>
   );
 }

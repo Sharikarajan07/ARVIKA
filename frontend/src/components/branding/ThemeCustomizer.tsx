@@ -191,10 +191,22 @@ export function ThemeCustomizer(props: {
         {/* Extracted Logo Palette Summary */}
         {branding?.generated_palette && (
           <div
-            className="rounded-lg border p-3 space-y-2"
+            className="rounded-lg border p-3 space-y-2.5"
             style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--surface-muted)' }}
           >
-            <p className="text-xs font-semibold">Extracted Logo Color Roles</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-semibold">Extracted Logo Color Roles</p>
+              {hasLogo && !branding.generated_palette.dark && (
+                <button
+                  type="button"
+                  onClick={handleRegenerateFromLogo}
+                  className="text-xs font-medium hover:underline cursor-pointer"
+                  style={{ color: 'var(--brand-primary)' }}
+                >
+                  Upgrade palette from logo now →
+                </button>
+              )}
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
               {EXTRACTED_ROLES.map(({ key, label }) => {
                 const hex = branding.generated_palette?.[key];

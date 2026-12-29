@@ -15,7 +15,7 @@
 ## 2. New Design System
 - Centralized CSS design tokens in `frontend/src/styles/theme.css` (`--brand-primary`, `--brand-primary-hover`, `--brand-primary-fg`, `--brand-primary-soft`, `--brand-secondary`, `--brand-accent`, `--app-background`, `--surface-background`, `--surface-muted`, `--text-primary`, `--text-secondary`, `--border-color`, `--sidebar-background`, `--sidebar-surface`, `--sidebar-text`, `--sidebar-muted`, `--sidebar-active-bg`, `--sidebar-active-text`).
 - Bundled `lucide-react` vector icons throughout sidebar, header, dashboard, cards, and actions (zero emojis, zero external CDNs).
-- Reusable UI primitives in `frontend/src/components/ui/Primitives.tsx`: `Card`, `PageHeader`, `Button`, `Input`, `Select`, `Badge`, `EmptyState`.
+- Reusable UI primitives in `frontend/src/components/ui/Primitives.tsx`: `Card`, `PageHeader`, `Button`, `Input`, `Select`, `Badge`, `EmptyState`, plus accessible `Modal` and `ConfirmDialog` in `frontend/src/components/ui/Modal.tsx`.
 
 ## 3. Components Created and Modified
 - **Created:**
@@ -82,13 +82,13 @@
 | Test Suite | Status | Details |
 | :--- | :---: | :--- |
 | Backend `typecheck` & `build` | **PASS** | `tsc --noEmit` & `tsc` exited `0` |
-| Frontend `typecheck` & `build` | **PASS** | `tsc --noEmit` exited `0`; Vite transformed `2257` modules in `322ms` |
-| `tests/branding_theme.test.js` (3 suites) | **PASS** | Color extraction (blue/green/multi-color), contrast, PNG/JPG/WebP + executable/size/MIME validation, upload/replace/delete, backup/restore, business isolation |
+| Frontend `typecheck` & `build` | **PASS** | `tsc --noEmit` exited `0`; Vite transformed `2259` modules in `430ms` (`dist/assets/index-48BOKd2r.js` 390.79 kB, `index-CtgQy0OX.css` 34.11 kB) |
+| `tests/branding_theme.test.js` (3 suites) | **PASS** | Gold+turquoise+navy extraction, light/dark sync, no brown sidebar, contrast, PNG/JPG/WebP + executable/size/MIME validation, upload/replace/delete, backup/restore, business isolation |
 | `tests/phase0.test.js` (3 suites) | **PASS** | DB init, migrations, FK/WAL/rollback, scrypt, localhost security, backup/restore |
 | `tests/phase1.test.js` (2 suites) | **PASS** | Money/GST engine, catalog, quotation→invoice, payments, reports, audit |
 | `tests/phase1_sqft.test.js` (3 suites) | **PASS** | Sqft measurements, ft+in, decimals, material estimates, pricing, save/edit/convert |
-| Live server sanity (`127.0.0.1:43222`) | **PASS** | HTML served, `/api/branding/public`, setup/login, dashboard metrics, clean shutdown (`ExitCode=0`) |
-| **Total Automated Suites** | **11 / 11 PASS** | `0` failed, `0` skipped (`929ms`) |
+| Live server health (`127.0.0.1:43127`) | **PASS** | `/api/health` returned `{"status":"ok","version":"0.1.0"}` serving updated `frontend/dist` |
+| **Total Automated Suites** | **11 / 11 PASS** | `0` failed, `0` skipped (`820.77ms`) |
 
 ## 14. Manual Test Instructions
 1. Build and start locally:
@@ -102,12 +102,22 @@
 4. Test **Dashboard** KPIs/chart, **Customers**, **Suppliers**, **Products & Services**, **Quotations** (including **Square-Feet Calculator** + **Print A4**), **Sales Invoices** (**Print A4**), **Payments**, and **Reports**.
 
 ## 15. Screenshots / Visual Inspection Status
-- **NOT TESTED** (Automated Chrome attachment requires `chrome://inspect/#remote-debugging` to be enabled; visual browser screenshots and print-preview verification are pending manual inspection).
+- **BLOCKED**: Automated Chrome DevTools verification against `http://127.0.0.1:43127` could not attach because Chrome remote debugging is not active (`ENOENT: no such file or directory, open 'C:\Users\shaar\AppData\Local\Google\Chrome\User Data\DevToolsActivePort'`). No interactive browser visual screenshots were captured by automation; visual and responsive checks remain pending manual review in Edge/Chrome.
 
 ## 16. Known Limitations
-- Visual layout and browser `window.print()` output across screen sizes should be manually verified in Edge/Chrome.
+- Interactive Chrome DevTools visual verification is `BLOCKED` until Chrome remote debugging is enabled or tested manually in Edge/Chrome.
+- Any previously saved logo palette generated before this update in `%LOCALAPPDATA%\ARVIKA\data\arvika.db` will retain its stored HEX colors until the user clicks **Upgrade palette from logo now →** or **Regenerate from Logo** under **Settings → Business Branding & Appearance**.
 - Phase 2 modules remain untouched and unstarted.
 
-## 17. Git Commit Hash
+## 17. Complete UI/UX & Theme Engine Upgrade Pass (2026-12-29)
+- **`frontend/src/utils/themeEngine.ts`**: Upgraded `extractPaletteFromRgba` and `buildThemeTokens` so warm amber/gold logo hues lift into luminous metallic gold (`s >= 0.72`, calibrated lightness) rather than brown/tan, and cool hues at `hueDistance >= 75` receive priority weighting so ocean turquoise is selected as `secondary` alongside deep navy/charcoal foundations.
+- **`frontend/src/components/ui/Modal.tsx` & `Primitives.tsx`**: Added accessible `Modal` (Escape key, backdrop click) and `ConfirmDialog` components, eliminating all browser `window.confirm()` prompts across Catalog, Settings Backup Restore, Quotations, Invoices, Payments, Logo Removal, and App Exit.
+- **Navigation Shell (`AppSidebar.tsx`, `AppHeader.tsx`)**: Grouped sidebar sections (`Overview`, `Directory & Catalog`, `Billing & Finance`, `System`), avatar badge, collapsed/expanded state, top `Business > Group > Page` breadcrumb, turquoise GSTIN badge, Light/Dark pill switch, and user profile indicator.
+- **Executive Dashboard (`DashboardView.tsx`)**: Brand header + quick actions, 6 `tabular-nums` KPI cards, monthly sales & collection bar chart with informative empty state, SVG Collection Health donut chart, and 3-column recent activity feeds (all fed strictly from backend database APIs).
+- **Catalog, Documents & Sqft Calculator (`CatalogPages.tsx`, `DocumentPages.tsx`, `SqftCalculator.tsx`)**: Added modal forms for Customers, Suppliers, Products & Services, and Payments; `PageHeader` actions + search & status filters for Quotations and Invoices; toggleable composer workspace; structured 3-step Square-Feet Calculator (`1` Room Measurements with `Decimal Feet` / `Feet & Inches`, `2` Epoxy Work Breakdown cards, `3` Material Consumption Estimate badged `Internal Reference Only`).
+- **A4 Print (`PrintDocumentModal.tsx`)**: Refined A4 portrait executive header with brand rule, `object-contain` logo box, monospace document badge, clean tables, and strict preservation of white `#ffffff` paper and disabled-GST column hiding.
+- **Settings (`ReportsAndSettings.tsx`, `ThemeCustomizer.tsx`, `LogoUploader.tsx`)**: Added vertical left sub-tab rail in Settings (`Business Branding & Appearance`, `Business Profile & GST`, `Categories & Units`, `Backup & Restore`) and a 1-click **Upgrade palette from logo now →** banner in `ThemeCustomizer.tsx` when an older stored palette lacks `dark`.
+
+## 18. Git Commit Hash
 - Baseline checkpoint tag: `ui-redesign-baseline` (`8a81689`)
-- Redesign commit hash: Recorded in the final Git commit created immediately following this report.
+- Latest commit created immediately following this updated report on branch `main`.
