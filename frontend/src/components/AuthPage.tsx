@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -6,14 +6,13 @@ import {
   Eye,
   EyeOff,
   Lock,
-  Moon,
   Receipt,
   Ruler,
   ShieldCheck,
-  Sun,
   User as UserIcon
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
+import { buildThemeTokens } from '../utils/themeEngine';
 
 export function AuthPage(props: {
   mode: 'login' | 'setup';
@@ -29,7 +28,8 @@ export function AuthPage(props: {
   onConfirmPasswordChange: (v: string) => void;
   onSubmit: (e: FormEvent) => Promise<void>;
 }) {
-  const { themeMode, toggleThemeMode, getLogoUrl, activeTokens } = useTheme();
+  const { getLogoUrl, activePalette } = useTheme();
+  const lightTokens = buildThemeTokens(activePalette, 'light');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const logoUrl = getLogoUrl();
@@ -54,7 +54,14 @@ export function AuthPage(props: {
   ];
 
   return (
-    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12" style={{ backgroundColor: 'var(--app-background)' }}>
+    <div
+      className="min-h-screen grid grid-cols-1 lg:grid-cols-12"
+      style={{
+        ...(lightTokens as unknown as CSSProperties),
+        backgroundColor: lightTokens['--app-background'],
+        color: lightTokens['--text-primary']
+      }}
+    >
       {/* Left Brand Showcase Panel */}
       <aside
         className="hidden lg:flex lg:col-span-5 xl:col-span-5 flex-col justify-between p-10 relative overflow-hidden"
@@ -66,11 +73,11 @@ export function AuthPage(props: {
         {/* Subtle brand radial glow */}
         <div
           className="pointer-events-none absolute -top-28 -left-28 w-96 h-96 rounded-full opacity-20 blur-3xl"
-          style={{ backgroundColor: activeTokens['--brand-primary'] }}
+          style={{ backgroundColor: lightTokens['--brand-primary'] }}
         />
         <div
           className="pointer-events-none absolute -bottom-28 -right-20 w-80 h-80 rounded-full opacity-15 blur-3xl"
-          style={{ backgroundColor: activeTokens['--brand-accent'] }}
+          style={{ backgroundColor: lightTokens['--brand-accent'] }}
         />
 
         {/* Top Brand Identity */}
@@ -150,44 +157,25 @@ export function AuthPage(props: {
 
       {/* Right Auth Form Panel */}
       <main className="lg:col-span-7 xl:col-span-7 flex flex-col justify-between p-6 sm:p-10">
-        {/* Top Bar */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex lg:hidden items-center gap-2.5">
-            {logoUrl ? (
-              <div className="w-9 h-9 rounded-lg border bg-white p-1 flex items-center justify-center" style={{ borderColor: 'var(--border-color)' }}>
-                <img src={logoUrl} alt={props.businessName} className="max-w-full max-h-full object-contain" />
-              </div>
-            ) : (
-              <div
-                className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm"
-                style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
-              >
-                A
-              </div>
-            )}
-            <div>
-              <p className="text-sm font-bold leading-tight">ARVIKA</p>
-              <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
-                {props.businessName}
-              </p>
+        {/* Mobile Brand Header */}
+        <div className="flex lg:hidden items-center gap-2.5">
+          {logoUrl ? (
+            <div className="w-9 h-9 rounded-lg border bg-white p-1 flex items-center justify-center" style={{ borderColor: 'var(--border-color)' }}>
+              <img src={logoUrl} alt={props.businessName} className="max-w-full max-h-full object-contain" />
             </div>
-          </div>
-
-          <div className="ml-auto">
-            <button
-              type="button"
-              onClick={() => toggleThemeMode(false)}
-              title={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-medium hover:opacity-85 transition-opacity cursor-pointer"
-              style={{
-                backgroundColor: 'var(--surface-background)',
-                borderColor: 'var(--border-color)',
-                color: 'var(--text-primary)'
-              }}
+          ) : (
+            <div
+              className="w-9 h-9 rounded-lg flex items-center justify-center font-bold text-sm"
+              style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
             >
-              {themeMode === 'light' ? <Moon size={14} strokeWidth={1.75} /> : <Sun size={14} strokeWidth={1.75} />}
-              <span>{themeMode === 'light' ? 'Dark Mode' : 'Light Mode'}</span>
-            </button>
+              A
+            </div>
+          )}
+          <div>
+            <p className="text-sm font-bold leading-tight">ARVIKA</p>
+            <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+              {props.businessName}
+            </p>
           </div>
         </div>
 
