@@ -3,7 +3,7 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAt
 export function Card(props: { children: ReactNode; className?: string; padding?: string }) {
   return (
     <section
-      className={`themed-surface border rounded-xl shadow-xs ${props.padding || 'p-5'} ${props.className || ''}`}
+      className={`themed-surface border rounded-xl ${props.padding || 'p-5'} ${props.className || ''}`}
       style={{ borderColor: 'var(--border-color)' }}
     >
       {props.children}
@@ -48,7 +48,10 @@ export function Button(
       borderColor: 'var(--border-color)'
     };
   } else if (variant === 'danger') {
-    variantClasses = 'bg-rose-600 text-white hover:bg-rose-700';
+    variantClasses = 'text-white hover:opacity-90';
+    style = {
+      backgroundColor: 'var(--status-danger)'
+    };
   } else if (variant === 'ghost') {
     variantClasses = 'hover:opacity-80';
     style = { color: 'var(--text-secondary)' };
@@ -58,7 +61,7 @@ export function Button(
     <button
       {...rest}
       style={style}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors disabled:opacity-50 cursor-pointer ${pad} ${variantClasses} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50 cursor-pointer ${pad} ${variantClasses} ${className}`}
     >
       {children}
     </button>
@@ -103,27 +106,23 @@ export function Select(props: SelectHTMLAttributes<HTMLSelectElement> & { label?
 
 export function Badge(props: {
   children: ReactNode;
-  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'brand';
+  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'brand' | 'secondary';
 }) {
   const tone = props.tone || 'neutral';
-  if (tone === 'brand') {
-    return (
-      <span
-        className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium"
-        style={{ backgroundColor: 'var(--brand-primary-soft)', color: 'var(--brand-primary)' }}
-      >
-        {props.children}
-      </span>
-    );
-  }
-  const map: Record<string, string> = {
-    neutral: 'bg-slate-500/15 text-slate-600 dark:text-slate-300',
-    success: 'bg-emerald-500/15 text-emerald-700',
-    warning: 'bg-amber-500/15 text-amber-700',
-    danger: 'bg-rose-500/15 text-rose-700'
+  const styles: Record<string, { bg: string; fg: string }> = {
+    brand: { bg: 'var(--brand-primary-soft)', fg: 'var(--brand-primary)' },
+    secondary: { bg: 'var(--brand-secondary-soft)', fg: 'var(--brand-secondary)' },
+    success: { bg: 'var(--status-success-soft)', fg: 'var(--status-success)' },
+    warning: { bg: 'var(--status-warning-soft)', fg: 'var(--status-warning)' },
+    danger: { bg: 'var(--status-danger-soft)', fg: 'var(--status-danger)' },
+    neutral: { bg: 'var(--surface-muted)', fg: 'var(--text-secondary)' }
   };
+  const s = styles[tone];
   return (
-    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase ${map[tone]}`}>
+    <span
+      className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase"
+      style={{ backgroundColor: s.bg, color: s.fg }}
+    >
       {props.children}
     </span>
   );

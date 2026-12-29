@@ -2,21 +2,60 @@
   --brand-primary: #2563eb;
   --brand-primary-hover: #1d4ed8;
   --brand-primary-fg: #ffffff;
-  --brand-primary-soft: rgba(37, 99, 235, 0.1);
-  --brand-secondary: #1e40af;
+  --brand-primary-soft: rgba(37, 99, 235, 0.12);
+  --brand-secondary: #0284c7;
+  --brand-secondary-fg: #ffffff;
+  --brand-secondary-soft: rgba(2, 132, 199, 0.12);
   --brand-accent: #0ea5e9;
-  --app-background: #f4f6fa;
+  --brand-dark: #0f172a;
+  --brand-light: #f6f7fa;
+  --brand-neutral: #64748b;
+
+  --app-background: #f6f7fa;
+  --header-background: #ffffff;
   --surface-background: #ffffff;
   --surface-muted: #f8fafc;
+  --modal-background: #ffffff;
+  --dropdown-background: #ffffff;
+  --input-background: #ffffff;
+  --input-border: #e2e8f0;
+  --table-header-bg: #f8fafc;
+  --table-row-hover: #f1f5f9;
+
   --text-primary: #0f172a;
   --text-secondary: #475569;
   --border-color: #e2e8f0;
+
   --sidebar-background: #0f172a;
   --sidebar-surface: rgba(255, 255, 255, 0.08);
   --sidebar-text: #ffffff;
   --sidebar-muted: #94a3b8;
   --sidebar-active-bg: #2563eb;
   --sidebar-active-text: #ffffff;
+
+  --status-success: #047857;
+  --status-success-soft: rgba(5, 150, 105, 0.12);
+  --status-warning: #b45309;
+  --status-warning-soft: rgba(217, 119, 6, 0.12);
+  --status-danger: #be123c;
+  --status-danger-soft: rgba(225, 29, 72, 0.12);
+
+  --chart-primary: #2563eb;
+  --chart-secondary: #0284c7;
+  --chart-accent: #0ea5e9;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --radius-card: 0.75rem;
+  --radius-control: 0.5rem;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --shadow-card: 0 2px 8px rgba(0, 0, 0, 0.28);
 }
 
 body {
@@ -30,6 +69,7 @@ body {
   background-color: var(--surface-background);
   color: var(--text-primary);
   border-color: var(--border-color);
+  box-shadow: var(--shadow-card);
 }
 
 .themed-muted {
@@ -38,9 +78,14 @@ body {
 }
 
 .themed-input {
-  background-color: var(--surface-background);
+  background-color: var(--input-background);
   color: var(--text-primary);
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--input-border);
+}
+
+.themed-input option {
+  background-color: var(--dropdown-background);
+  color: var(--text-primary);
 }
 
 .themed-input:focus {
@@ -55,4 +100,13 @@ body {
 
 .themed-btn-primary:hover:not(:disabled) {
   background-color: var(--brand-primary-hover);
+}
+
+.themed-thead {
+  background-color: var(--table-header-bg);
+  color: var(--text-secondary);
+}
+
+.themed-row:hover {
+  background-color: var(--table-row-hover);
 }

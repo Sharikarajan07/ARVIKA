@@ -230,7 +230,8 @@ export function SqftCalculator(props: {
               type="button"
               disabled={sections.length === 1}
               onClick={() => setSections((p) => p.filter((_, i) => i !== idx))}
-              className="md:col-span-1 text-rose-600 hover:underline disabled:opacity-30 flex justify-end cursor-pointer"
+              className="md:col-span-1 hover:underline disabled:opacity-30 flex justify-end cursor-pointer"
+              style={{ color: 'var(--status-danger)' }}
               title="Remove room"
             >
               <Trash2 size={14} />
@@ -307,7 +308,7 @@ export function SqftCalculator(props: {
                 ? `Est: ${formatArea(preview.materialEstimates[idx].estimated_qty_milli)} ${preview.materialEstimates[idx].unit_code}`
                 : '—'}
             </div>
-            <button type="button" onClick={() => setMaterials((p) => p.filter((_, i) => i !== idx))} className="md:col-span-1 text-xs text-rose-600 hover:underline text-right cursor-pointer">
+            <button type="button" onClick={() => setMaterials((p) => p.filter((_, i) => i !== idx))} className="md:col-span-1 text-xs hover:underline text-right cursor-pointer" style={{ color: 'var(--status-danger)' }}>
               Remove
             </button>
           </div>

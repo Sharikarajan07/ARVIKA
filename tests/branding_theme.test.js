@@ -90,10 +90,9 @@ function httpReq({ port, method = 'GET', path: reqPath = '/', headers = {}, body
   });
 }
 
-test('Color extraction & dynamic theme engine: blue/green/multi-color logos, contrast, light/dark modes', async () => {
+test('Color extraction & dynamic theme engine: gold+turquoise+navy logo, light/dark sync, no brown sidebar', async () => {
   const { extractPaletteFromRgba, buildThemeTokens, getContrastRatio, hexToRgb, rgbToHsl, THEME_PRESETS } = await loadThemeEngine();
 
-  // Helper: build pixel array with 60% white background + color blocks
   function makeRgba(blocks) {
     const pixels = [];
     for (const { r, g, b, a = 255, count } of blocks) {
@@ -102,17 +101,44 @@ test('Color extraction & dynamic theme engine: blue/green/multi-color logos, con
     return new Uint8ClampedArray(pixels);
   }
 
-  // 1. Blue logo with large white & transparent background -> ignores white/transparent, extracts blue
-  const blueRgba = makeRgba([
-    { r: 255, g: 255, b: 255, a: 255, count: 600 },
-    { r: 0, g: 0, b: 0, a: 0, count: 300 },
-    { r: 30, g: 90, b: 210, a: 255, count: 150 }
+  // 1. Multi-color logo (white padding + transparent + metallic gold + turquoise + deep navy)
+  const arvikaLikeRgba = makeRgba([
+    { r: 255, g: 255, b: 255, a: 255, count: 700 },
+    { r: 0, g: 0, b: 0, a: 0, count: 400 },
+    { r: 249, g: 184, b: 16, a: 255, count: 220 },  // Metallic gold
+    { r: 16, g: 163, b: 178, a: 255, count: 140 },  // Turquoise / ocean blue
+    { r: 12, g: 26, b: 54, a: 255, count: 180 }     // Deep navy
   ]);
-  const bluePalette = extractPaletteFromRgba(blueRgba);
-  const blueHsl = rgbToHsl(hexToRgb(bluePalette.primary));
-  assert.ok(blueHsl.h >= 195 && blueHsl.h <= 250, `Expected blue hue, got ${blueHsl.h}`);
+  const palette = extractPaletteFromRgba(arvikaLikeRgba);
+  const pHsl = rgbToHsl(hexToRgb(palette.primary));
+  const sHsl = rgbToHsl(hexToRgb(palette.secondary));
+  const dHsl = rgbToHsl(hexToRgb(palette.dark));
 
-  // 2. Green logo -> extracts green hue
+  assert.ok(pHsl.h >= 25 && pHsl.h <= 65, `Expected gold primary hue, got ${pHsl.h}`);
+  assert.ok(sHsl.h >= 160 && sHsl.h <= 220, `Expected turquoise/ocean secondary hue, got ${sHsl.h}`);
+  assert.ok(dHsl.l <= 0.22 && (dHsl.h >= 180 || dHsl.s < 0.2), `Expected deep navy/slate dark role (never brown), got ${palette.dark}`);
+  assert.ok(palette.light && rgbToHsl(hexToRgb(palette.light)).l >= 0.9, 'Expected light ivory/off-white role');
+  assert.ok(palette.neutral, 'Expected supporting neutral role');
+
+  // Verify Light and Dark mode token synchronization
+  const lightTokens = buildThemeTokens(palette, 'light');
+  const darkTokens = buildThemeTokens(palette, 'dark');
+
+  assert.notEqual(lightTokens['--sidebar-background'], darkTokens['--sidebar-background']);
+  assert.notEqual(lightTokens['--app-background'], darkTokens['--app-background']);
+  assert.notEqual(lightTokens['--surface-background'], darkTokens['--surface-background']);
+  assert.notEqual(darkTokens['--app-background'], darkTokens['--surface-background']);
+  assert.ok(getContrastRatio(lightTokens['--surface-background'], lightTokens['--text-primary']) >= 4.5);
+  assert.ok(getContrastRatio(darkTokens['--surface-background'], darkTokens['--text-primary']) >= 4.5);
+  assert.ok(getContrastRatio(lightTokens['--brand-primary'], lightTokens['--brand-primary-fg']) >= 4.5);
+  assert.ok(getContrastRatio(darkTokens['--brand-primary'], darkTokens['--brand-primary-fg']) >= 4.5);
+
+  // 2. Guard against legacy muddy brown sidebar stored in DB
+  const guarded = buildThemeTokens({ primary: '#f9b810', secondary: '#10a3b2', accent: '#0ea5e9', sidebar: '#312516' }, 'dark');
+  const guardedSidebarHsl = rgbToHsl(hexToRgb(guarded['--sidebar-background']));
+  assert.ok(!(guardedSidebarHsl.h >= 20 && guardedSidebarHsl.h <= 70 && guardedSidebarHsl.s > 0.22), 'Muddy brown sidebar must be replaced');
+
+  // 3. Green logo -> extracts green primary
   const greenRgba = makeRgba([
     { r: 250, g: 250, b: 250, a: 255, count: 500 },
     { r: 20, g: 150, b: 85, a: 255, count: 180 }
@@ -120,22 +146,6 @@ test('Color extraction & dynamic theme engine: blue/green/multi-color logos, con
   const greenPalette = extractPaletteFromRgba(greenRgba);
   const greenHsl = rgbToHsl(hexToRgb(greenPalette.primary));
   assert.ok(greenHsl.h >= 110 && greenHsl.h <= 170, `Expected green hue, got ${greenHsl.h}`);
-
-  // 3. Multi-color logo (blue + orange + purple) -> balanced palette + accessible contrast in both modes
-  const multiRgba = makeRgba([
-    { r: 255, g: 255, b: 255, a: 255, count: 400 },
-    { r: 25, g: 100, b: 210, a: 255, count: 180 },
-    { r: 230, g: 120, b: 25, a: 255, count: 110 },
-    { r: 120, g: 50, b: 190, a: 255, count: 60 }
-  ]);
-  const multiPalette = extractPaletteFromRgba(multiRgba);
-  assert.notEqual(multiPalette.primary, multiPalette.secondary);
-
-  for (const mode of ['light', 'dark']) {
-    const tokens = buildThemeTokens(multiPalette, mode);
-    assert.ok(getContrastRatio(tokens['--surface-background'], tokens['--text-primary']) >= 4.5);
-    assert.ok(getContrastRatio(tokens['--brand-primary'], tokens['--brand-primary-fg']) >= 3.0);
-  }
   assert.equal(THEME_PRESETS.length, 6);
 });
 
@@ -253,20 +263,68 @@ test('Branding API: upload/replace/remove logo, theme persistence, backup/restor
     assert.equal(logoFetch.headers['content-type'], 'image/webp');
     assert.ok(logoFetch.buf.equals(webpBytes));
 
-    // 4. Save dark mode + logo theme + collapsed sidebar
+    // 4. Save dark mode + logo theme with 6 extracted roles + collapsed sidebar
     const saveTheme = await httpReq({
       port, method: 'PUT', path: '/api/branding',
       headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         theme_mode: 'dark',
         theme_source: 'logo',
-        generated_palette: { primary: '#059669', secondary: '#047857', accent: '#14b8a6', sidebar: '#0b2922' },
+        generated_palette: {
+          primary: '#f2b10d',
+          secondary: '#129fb0',
+          accent: '#18b5c7',
+          dark: '#0f1b33',
+          light: '#f7f6f2',
+          neutral: '#64748b'
+        },
         sidebar_collapsed: true
       })
     });
     assert.equal(saveTheme.status, 200);
     assert.equal(saveTheme.json.branding.theme_mode, 'dark');
     assert.equal(saveTheme.json.branding.sidebar_collapsed, true);
+    assert.equal(saveTheme.json.branding.generated_palette.dark, '#0f1b33');
+    assert.equal(saveTheme.json.branding.generated_palette.light, '#f7f6f2');
+    assert.equal(saveTheme.json.branding.generated_palette.neutral, '#64748b');
+
+    // Manual override persistence & verify business/invoice data untouched
+    const custCreate = await httpReq({
+      port, method: 'POST', path: '/api/customers',
+      headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ customer_name: 'Theme Check Customer' })
+    });
+    assert.equal(custCreate.status, 201);
+
+    const manualSave = await httpReq({
+      port, method: 'PUT', path: '/api/branding',
+      headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        theme_source: 'manual',
+        manual_palette: {
+          primary: '#e6a800',
+          secondary: '#0e9aa7',
+          accent: '#3b82f6',
+          dark: '#0b1324',
+          background: '#0a101d',
+          surface: '#111b2e',
+          text: '#f8fafc'
+        }
+      })
+    });
+    assert.equal(manualSave.status, 200);
+    assert.equal(manualSave.json.branding.theme_source, 'manual');
+    assert.equal(manualSave.json.branding.manual_palette.dark, '#0b1324');
+
+    const custCheck = await httpReq({ port, path: '/api/customers', headers: { Cookie: cookie } });
+    assert.equal(custCheck.json.customers.length, 1);
+
+    // Switch back to logo source for subsequent backup/restore assertion
+    await httpReq({
+      port, method: 'PUT', path: '/api/branding',
+      headers: { Cookie: cookie, 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ theme_source: 'logo' })
+    });
 
     // Public branding reflects saved theme on login screen
     const pub = await httpReq({ port, path: '/api/branding/public' });

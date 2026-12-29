@@ -18,7 +18,7 @@ export function AppHeader(props: {
     <header
       className="no-print sticky top-0 z-20 border-b px-6 py-3 flex items-center justify-between gap-4"
       style={{
-        backgroundColor: 'var(--surface-background)',
+        backgroundColor: 'var(--header-background)',
         borderColor: 'var(--border-color)'
       }}
     >

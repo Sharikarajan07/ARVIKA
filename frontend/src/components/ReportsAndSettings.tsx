@@ -85,11 +85,11 @@ export function ReportsView(props: {
             </Card>
             <Card>
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Collected</p>
-              <p className="text-xl font-bold text-emerald-700 mt-1">{formatINR(report.summary.paid_paise)}</p>
+              <p className="text-xl font-bold mt-1" style={{ color: 'var(--status-success)' }}>{formatINR(report.summary.paid_paise)}</p>
             </Card>
             <Card>
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>Outstanding</p>
-              <p className="text-xl font-bold text-amber-700 mt-1">{formatINR(report.summary.balance_paise)}</p>
+              <p className="text-xl font-bold mt-1" style={{ color: 'var(--status-warning)' }}>{formatINR(report.summary.balance_paise)}</p>
             </Card>
           </div>
 
@@ -110,19 +110,19 @@ export function ReportsView(props: {
               <div className="overflow-x-auto">
                 <table className="w-full text-sm border-collapse">
                   <thead>
-                    <tr className="border-b text-left text-xs" style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}>
-                      <th className="py-2 pr-3">Number</th>
+                    <tr className="themed-thead border-b text-left text-xs" style={{ borderColor: 'var(--border-color)' }}>
+                      <th className="py-2 pr-3 pl-2">Number</th>
                       <th className="py-2 pr-3">Date</th>
                       <th className="py-2 pr-3">Customer</th>
                       <th className="py-2 pr-3">Status</th>
                       <th className="py-2 pr-3 text-right">Total</th>
-                      <th className="py-2 text-right">Balance</th>
+                      <th className="py-2 pr-2 text-right">Balance</th>
                     </tr>
                   </thead>
                   <tbody>
                     {report.invoices.map((inv) => (
-                      <tr key={inv.id} className="border-b" style={{ borderColor: 'var(--border-color)' }}>
-                        <td className="py-2.5 pr-3 font-mono text-xs">{inv.invoice_number}</td>
+                      <tr key={inv.id} className="themed-row border-b" style={{ borderColor: 'var(--border-color)' }}>
+                        <td className="py-2.5 pr-3 pl-2 font-mono text-xs">{inv.invoice_number}</td>
                         <td className="py-2.5 pr-3 text-xs">{inv.invoice_date}</td>
                         <td className="py-2.5 pr-3">{inv.customer_name_snapshot}</td>
                         <td className="py-2.5 pr-3">
@@ -283,7 +283,8 @@ export function SettingsView(props: {
                       await api.deleteCategory(c.id);
                       await props.onReloadAll();
                     }}
-                    className="text-xs text-rose-600 hover:underline cursor-pointer"
+                    className="text-xs hover:underline cursor-pointer"
+                    style={{ color: 'var(--status-danger)' }}
                   >
                     Delete
                   </button>
@@ -323,7 +324,8 @@ export function SettingsView(props: {
                       await api.deleteUnit(u.id);
                       await props.onReloadAll();
                     }}
-                    className="text-xs text-rose-600 hover:underline cursor-pointer"
+                    className="text-xs hover:underline cursor-pointer"
+                    style={{ color: 'var(--status-danger)' }}
                   >
                     Delete
                   </button>

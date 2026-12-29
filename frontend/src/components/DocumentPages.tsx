@@ -289,7 +289,8 @@ function DocumentComposer(props: {
                 type="button"
                 disabled={lines.length === 1}
                 onClick={() => setLines((p) => p.filter((_, i) => i !== idx))}
-                className="md:col-span-1 text-xs text-rose-600 hover:underline disabled:opacity-30 cursor-pointer"
+                className="md:col-span-1 text-xs hover:underline disabled:opacity-30 cursor-pointer"
+                style={{ color: 'var(--status-danger)' }}
               >
                 Remove
               </button>
@@ -429,7 +430,8 @@ export function QuotationsView(props: {
                               props.onError(err instanceof Error ? err.message : 'Conversion failed');
                             }
                           }}
-                          className="text-xs font-medium text-emerald-700 hover:underline cursor-pointer"
+                          className="text-xs font-medium hover:underline cursor-pointer"
+                          style={{ color: 'var(--status-success)' }}
                         >
                           Convert to Invoice
                         </button>
@@ -447,7 +449,8 @@ export function QuotationsView(props: {
                               props.onError(err instanceof Error ? err.message : 'Delete failed');
                             }
                           }}
-                          className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                          className="text-xs font-medium hover:underline cursor-pointer"
+                          style={{ color: 'var(--status-danger)' }}
                         >
                           Delete
                         </button>
@@ -524,7 +527,8 @@ export function InvoicesView(props: {
                               props.onError(err instanceof Error ? err.message : 'Cancel failed');
                             }
                           }}
-                          className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                          className="text-xs font-medium hover:underline cursor-pointer"
+                          style={{ color: 'var(--status-danger)' }}
                         >
                           Cancel
                         </button>
@@ -633,7 +637,7 @@ export function PaymentsView(props: {
                     <td className="py-2.5 pr-3 font-mono text-xs">{p.invoice_number}</td>
                     <td className="py-2.5 pr-3">{p.customer_name_snapshot}</td>
                     <td className="py-2.5 pr-3"><Badge tone="neutral">{p.payment_mode}</Badge></td>
-                    <td className="py-2.5 pr-3 text-right font-semibold text-emerald-700">{formatINR(p.amount_paise)}</td>
+                    <td className="py-2.5 pr-3 text-right font-semibold" style={{ color: 'var(--status-success)' }}>{formatINR(p.amount_paise)}</td>
                     <td className="py-2.5 text-right">
                       <button
                         type="button"
@@ -647,7 +651,8 @@ export function PaymentsView(props: {
                             props.onError(err instanceof Error ? err.message : 'Delete failed');
                           }
                         }}
-                        className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                        className="text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--status-danger)' }}
                       >
                         Delete
                       </button>

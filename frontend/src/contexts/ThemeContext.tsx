@@ -26,6 +26,7 @@ interface ThemeState {
   toggleThemeMode: (authenticated: boolean) => Promise<void>;
   toggleSidebarCollapsed: (authenticated: boolean) => Promise<void>;
   uploadBusinessLogo: (file: File) => Promise<{ branding: BrandingProfile; extracted: BrandPaletteInput }>;
+  regenerateThemeFromLogo: () => Promise<{ branding: BrandingProfile; extracted: BrandPaletteInput }>;
   removeBusinessLogo: () => Promise<BrandingProfile>;
   getLogoUrl: () => string | null;
 }
@@ -145,22 +146,49 @@ export function ThemeProvider(props: { children: ReactNode }) {
     [sidebarCollapsed]
   );
 
-  const uploadBusinessLogo = useCallback(
-    async (file: File) => {
-      // Extract dominant colors locally in browser Canvas first
-      const extracted = await extractColorsFromImageFile(file);
-      await api.uploadLogo(file);
-      const saved = await api.updateBranding({
-        generated_palette: extracted as unknown as Record<string, string>,
-        theme_source: 'logo'
-      });
-      setBranding(saved.branding);
-      setPreviewOverride(null);
-      setLogoVersion(Date.now());
-      return { branding: saved.branding, extracted };
-    },
-    []
-  );
+  const uploadBusinessLogo = useCallback(async (file: File) => {
+    // Upload and validate binary signature on server first; preserve existing theme if extraction fails
+    const uploaded = await api.uploadLogo(file);
+    setBranding(uploaded.branding);
+    setLogoVersion(Date.now());
+
+    let extracted: BrandPaletteInput;
+    try {
+      extracted = await extractColorsFromImageFile(file);
+    } catch {
+      throw new Error('Logo saved, but automatic color extraction could not read its pixels. Your previous theme was preserved.');
+    }
+
+    const saved = await api.updateBranding({
+      generated_palette: extracted as unknown as Record<string, string>,
+      theme_source: 'logo'
+    });
+    setBranding(saved.branding);
+    setPreviewOverride(null);
+    return { branding: saved.branding, extracted };
+  }, []);
+
+  const regenerateThemeFromLogo = useCallback(async () => {
+    if (!branding?.has_logo) {
+      throw new Error('Upload a business logo first before regenerating the logo theme.');
+    }
+    const resp = await fetch(`/api/branding/logo?v=${Date.now()}`, { credentials: 'same-origin' });
+    if (!resp.ok) {
+      throw new Error('Unable to load the stored logo for theme extraction.');
+    }
+    const blob = await resp.blob();
+    const ext = (branding.logo_mime || 'image/png').split('/')[1] || 'png';
+    const file = new File([blob], `logo.${ext}`, { type: branding.logo_mime || 'image/png' });
+
+    const extracted = await extractColorsFromImageFile(file);
+    const saved = await api.updateBranding({
+      generated_palette: extracted as unknown as Record<string, string>,
+      theme_source: 'logo'
+    });
+    setBranding(saved.branding);
+    setPreviewOverride(null);
+    return { branding: saved.branding, extracted };
+  }, [branding?.has_logo, branding?.logo_mime]);
 
   const removeBusinessLogo = useCallback(async () => {
     const res = await api.deleteLogo();
@@ -191,6 +219,7 @@ export function ThemeProvider(props: { children: ReactNode }) {
     toggleThemeMode,
     toggleSidebarCollapsed,
     uploadBusinessLogo,
+    regenerateThemeFromLogo,
     removeBusinessLogo,
     getLogoUrl
   };

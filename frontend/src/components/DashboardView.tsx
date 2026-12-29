@@ -51,12 +51,12 @@ export function DashboardView(props: {
   }
 
   const kpis = [
-    { label: 'Total Sales', value: formatINR(dashboard.sales.total_sales_paise), icon: IndianRupee, accent: 'var(--brand-primary)' },
-    { label: 'Total Invoices', value: String(dashboard.counts.invoices), icon: Receipt, accent: 'var(--brand-secondary)' },
-    { label: 'Amount Received', value: formatINR(dashboard.sales.total_collected_paise), icon: CreditCard, accent: '#059669' },
-    { label: 'Outstanding Amount', value: formatINR(dashboard.sales.total_pending_paise), icon: Clock, accent: '#d97706' },
-    { label: 'Total Customers', value: String(dashboard.counts.customers), icon: Users, accent: 'var(--brand-accent)' },
-    { label: 'Pending Quotations', value: String(dashboard.counts.pending_quotations ?? dashboard.counts.quotations), icon: FileText, accent: 'var(--brand-primary)' }
+    { label: 'Total Sales', value: formatINR(dashboard.sales.total_sales_paise), icon: IndianRupee, accent: 'var(--brand-primary)', soft: 'var(--brand-primary-soft)' },
+    { label: 'Total Invoices', value: String(dashboard.counts.invoices), icon: Receipt, accent: 'var(--brand-secondary)', soft: 'var(--brand-secondary-soft)' },
+    { label: 'Amount Received', value: formatINR(dashboard.sales.total_collected_paise), icon: CreditCard, accent: 'var(--status-success)', soft: 'var(--status-success-soft)' },
+    { label: 'Outstanding Amount', value: formatINR(dashboard.sales.total_pending_paise), icon: Clock, accent: 'var(--status-warning)', soft: 'var(--status-warning-soft)' },
+    { label: 'Total Customers', value: String(dashboard.counts.customers), icon: Users, accent: 'var(--brand-secondary)', soft: 'var(--brand-secondary-soft)' },
+    { label: 'Pending Quotations', value: String(dashboard.counts.pending_quotations ?? dashboard.counts.quotations), icon: FileText, accent: 'var(--brand-primary)', soft: 'var(--brand-primary-soft)' }
   ];
 
   const monthly = dashboard.monthly_revenue || [];
@@ -122,7 +122,7 @@ export function DashboardView(props: {
               </div>
               <div
                 className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-                style={{ backgroundColor: 'var(--brand-primary-soft)', color: kpi.accent }}
+                style={{ backgroundColor: kpi.soft, color: kpi.accent }}
               >
                 <Icon size={18} strokeWidth={1.85} />
               </div>
@@ -143,11 +143,11 @@ export function DashboardView(props: {
             </div>
             <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-secondary)' }}>
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: 'var(--brand-primary)' }} />
+                <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: 'var(--chart-primary)' }} />
                 Invoiced
               </span>
               <span className="flex items-center gap-1">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-600" />
+                <span className="w-2.5 h-2.5 rounded-xs" style={{ backgroundColor: 'var(--chart-secondary)' }} />
                 Collected
               </span>
             </div>
@@ -169,12 +169,12 @@ export function DashboardView(props: {
                       <div
                         title={`Invoiced: ${formatINR(m.invoiced_paise)}`}
                         className="w-4 rounded-t transition-all"
-                        style={{ height: `${invPct}%`, backgroundColor: 'var(--brand-primary)' }}
+                        style={{ height: `${invPct}%`, backgroundColor: 'var(--chart-primary)' }}
                       />
                       <div
                         title={`Collected: ${formatINR(m.collected_paise)}`}
-                        className="w-4 rounded-t bg-emerald-600 transition-all"
-                        style={{ height: `${colPct}%` }}
+                        className="w-4 rounded-t transition-all"
+                        style={{ height: `${colPct}%`, backgroundColor: 'var(--chart-secondary)' }}
                       />
                     </div>
                     <span className="text-[11px] font-mono" style={{ color: 'var(--text-secondary)' }}>
@@ -204,16 +204,20 @@ export function DashboardView(props: {
                   <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>Collected</span>
                 </div>
                 <div className="w-full h-2.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--surface-muted)' }}>
-                  <div className="h-full rounded-full bg-emerald-600" style={{ width: `${pct}%` }} />
+                  <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: 'var(--chart-secondary)' }} />
                 </div>
                 <div className="space-y-1.5 pt-2 text-xs">
                   <div className="flex justify-between">
                     <span style={{ color: 'var(--text-secondary)' }}>Received</span>
-                    <span className="font-semibold text-emerald-700">{formatINR(dashboard.sales.total_collected_paise)}</span>
+                    <span className="font-semibold" style={{ color: 'var(--status-success)' }}>
+                      {formatINR(dashboard.sales.total_collected_paise)}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span style={{ color: 'var(--text-secondary)' }}>Outstanding</span>
-                    <span className="font-semibold text-amber-700">{formatINR(dashboard.sales.total_pending_paise)}</span>
+                    <span className="font-semibold" style={{ color: 'var(--status-warning)' }}>
+                      {formatINR(dashboard.sales.total_pending_paise)}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -298,7 +302,7 @@ export function DashboardView(props: {
                     </p>
                   </div>
                   <div className="text-right shrink-0">
-                    <p className="font-semibold text-emerald-700">{formatINR(p.amount_paise)}</p>
+                    <p className="font-semibold" style={{ color: 'var(--status-success)' }}>{formatINR(p.amount_paise)}</p>
                     <Badge tone="neutral">{p.payment_mode}</Badge>
                   </div>
                 </div>

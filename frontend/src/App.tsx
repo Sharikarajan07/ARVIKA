@@ -281,12 +281,26 @@ export default function App() {
 
         <main className="flex-1 p-6 max-w-6xl w-full mx-auto space-y-5">
           {error && (
-            <div className="no-print rounded-lg bg-rose-500/10 border border-rose-500/30 px-4 py-2.5 text-sm text-rose-600">
+            <div
+              className="no-print rounded-lg border px-4 py-2.5 text-sm"
+              style={{
+                backgroundColor: 'var(--status-danger-soft)',
+                borderColor: 'var(--status-danger)',
+                color: 'var(--status-danger)'
+              }}
+            >
               {error}
             </div>
           )}
           {notice && (
-            <div className="no-print rounded-lg bg-emerald-500/10 border border-emerald-500/30 px-4 py-2.5 text-sm text-emerald-700">
+            <div
+              className="no-print rounded-lg border px-4 py-2.5 text-sm"
+              style={{
+                backgroundColor: 'var(--status-success-soft)',
+                borderColor: 'var(--status-success)',
+                color: 'var(--status-success)'
+              }}
+            >
               {notice}
             </div>
           )}

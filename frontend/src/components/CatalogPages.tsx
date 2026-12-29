@@ -168,7 +168,8 @@ export function CustomersView(props: {
                             props.onError(err instanceof Error ? err.message : 'Delete failed');
                           }
                         }}
-                        className="inline-flex items-center gap-1 text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--status-danger)' }}
                       >
                         <Trash2 size={12} />
                         <span>Delete</span>
@@ -311,7 +312,8 @@ export function SuppliersView(props: {
                             onError(err instanceof Error ? err.message : 'Delete failed');
                           }
                         }}
-                        className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                        className="text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--status-danger)' }}
                       >
                         Delete
                       </button>
@@ -492,7 +494,8 @@ export function ItemsView(props: {
                             onError(err instanceof Error ? err.message : 'Delete failed');
                           }
                         }}
-                        className="text-xs font-medium text-rose-600 hover:underline cursor-pointer"
+                        className="text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--status-danger)' }}
                       >
                         Delete
                       </button>
