@@ -46,8 +46,8 @@ export function ThemePreview() {
         >
           <div className="flex items-center gap-2 pb-2 border-b border-white/10">
             {logoUrl ? (
-              <div className="w-6 h-6 rounded bg-white p-0.5 flex items-center justify-center">
-                <img src={logoUrl} alt="Logo" className="max-w-full max-h-full object-contain" />
+              <div className="w-11 h-7 rounded border border-white/10 bg-white/[0.04] p-0.5 flex items-center justify-center shrink-0">
+                <img src={logoUrl} alt="Logo" className="w-full h-full object-contain" />
               </div>
             ) : (
               <div

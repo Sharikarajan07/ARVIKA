@@ -75,8 +75,14 @@ export function DashboardView(props: {
       <Card className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           {logoUrl ? (
-            <div className="w-12 h-12 rounded-xl border bg-white p-1.5 flex items-center justify-center shrink-0 shadow-xs" style={{ borderColor: 'var(--border-color)' }}>
-              <img src={logoUrl} alt={businessName} className="max-w-full max-h-full object-contain" />
+            <div
+              className="w-24 h-14 rounded-xl border p-1.5 flex items-center justify-center shrink-0 shadow-xs overflow-hidden"
+              style={{
+                backgroundColor: 'var(--sidebar-background)',
+                borderColor: 'var(--border-color)'
+              }}
+            >
+              <img src={logoUrl} alt={businessName} className="w-full h-full object-contain" />
             </div>
           ) : (
             <div

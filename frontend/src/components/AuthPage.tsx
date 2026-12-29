@@ -79,8 +79,8 @@ export function AuthPage(props: {
         {/* Top Brand Identity */}
         <div className="relative z-10 flex items-center gap-3.5">
           {logoUrl ? (
-            <div className="w-12 h-12 rounded-xl bg-white p-1.5 flex items-center justify-center shadow-sm shrink-0">
-              <img src={logoUrl} alt={props.businessName} className="max-w-full max-h-full object-contain" />
+            <div className="w-36 h-24 rounded-xl border border-white/10 bg-white/[0.04] p-2 flex items-center justify-center shrink-0 overflow-hidden">
+              <img src={logoUrl} alt={props.businessName} className="w-full h-full object-contain" />
             </div>
           ) : (
             <div
@@ -156,8 +156,11 @@ export function AuthPage(props: {
         {/* Mobile Brand Header */}
         <div className="flex lg:hidden items-center gap-2.5">
           {logoUrl ? (
-            <div className="w-9 h-9 rounded-lg border bg-white p-1 flex items-center justify-center" style={{ borderColor: 'var(--border-color)' }}>
-              <img src={logoUrl} alt={props.businessName} className="max-w-full max-h-full object-contain" />
+            <div
+              className="w-16 h-11 rounded-lg border p-1 flex items-center justify-center shrink-0 overflow-hidden"
+              style={{ backgroundColor: 'var(--sidebar-background)', borderColor: 'var(--border-color)' }}
+            >
+              <img src={logoUrl} alt={props.businessName} className="w-full h-full object-contain" />
             </div>
           ) : (
             <div
@@ -187,7 +190,7 @@ export function AuthPage(props: {
                 className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold uppercase tracking-wider"
                 style={{
                   backgroundColor: 'var(--brand-primary-soft)',
-                  color: 'var(--brand-primary)'
+                  color: 'var(--brand-primary-text)'
                 }}
               >
                 {isSetup ? 'First-Run Setup' : 'Workspace Sign In'}

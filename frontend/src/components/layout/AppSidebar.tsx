@@ -65,29 +65,41 @@ export function AppSidebar(props: {
       }}
     >
       {/* Brand Header */}
-      <div className="px-3.5 h-16 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
-        <div className="flex items-center gap-2.5 min-w-0">
-          {logoUrl ? (
-            <div className="w-10 h-10 rounded-xl bg-white p-1 shrink-0 flex items-center justify-center overflow-hidden shadow-xs">
-              <img src={logoUrl} alt={props.businessName} className="max-w-full max-h-full object-contain" />
+      <div className="px-3.5 py-3 flex items-center justify-between gap-2 border-b border-white/10 shrink-0">
+        {logoUrl ? (
+          <div className="flex-1 flex flex-col items-start min-w-0">
+            <div
+              className={`${
+                sidebarCollapsed ? 'w-11 h-9 px-1 py-0.5' : 'w-full h-16 px-2 py-1'
+              } rounded-xl flex items-center justify-center overflow-hidden border border-white/10`}
+              style={{ backgroundColor: 'rgba(255, 255, 255, 0.03)' }}
+            >
+              <img src={logoUrl} alt={props.businessName} className="w-full h-full object-contain" />
             </div>
-          ) : (
+            {!sidebarCollapsed && (
+              <p className="text-[11px] font-medium truncate mt-1.5 pl-0.5 w-full" style={{ color: 'var(--sidebar-muted)' }}>
+                {props.businessName}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="flex items-center gap-2.5 min-w-0">
             <div
               className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center font-bold text-base shadow-xs"
               style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
             >
               A
             </div>
-          )}
-          {!sidebarCollapsed && (
-            <div className="min-w-0">
-              <p className="text-sm font-bold tracking-tight truncate">ARVIKA</p>
-              <p className="text-[11px] truncate" style={{ color: 'var(--sidebar-muted)' }}>
-                {props.businessName}
-              </p>
-            </div>
-          )}
-        </div>
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <p className="text-sm font-bold tracking-tight truncate">ARVIKA</p>
+                <p className="text-[11px] truncate" style={{ color: 'var(--sidebar-muted)' }}>
+                  {props.businessName}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
         <button
           type="button"
           onClick={() => toggleSidebarCollapsed(Boolean(props.user))}

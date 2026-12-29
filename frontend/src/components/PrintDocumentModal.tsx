@@ -73,8 +73,8 @@ export function PrintDocumentModal(props: {
           <div className="flex justify-between items-start border-b-2 pb-5" style={{ borderColor: brandPrimary }}>
             <div className="flex items-start gap-4">
               {logoUrl && (
-                <div className="w-20 h-20 rounded-xl border border-slate-200 p-1.5 flex items-center justify-center bg-white shrink-0">
-                  <img src={logoUrl} alt={bizName} className="max-w-full max-h-full object-contain" />
+                <div className="w-36 h-24 rounded-xl border border-slate-200 p-2 flex items-center justify-center bg-white shrink-0">
+                  <img src={logoUrl} alt={bizName} className="w-full h-full object-contain" />
                 </div>
               )}
               <div>
