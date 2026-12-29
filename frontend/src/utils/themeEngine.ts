@@ -384,14 +384,14 @@ export function extractPaletteFromRgba(
       return bScore - aScore;
     });
 
-  // 3. Chromatic brand clusters: preserve vivid metallic gold and turquoise/teal pigments while keeping dark navy/black in darkCandidates
+  // 3. Chromatic brand clusters: preserve vivid metallic gold and saturated turquoise/ocean resin (including deeper jewel tones) while keeping neutral darks/blacks in darkCandidates
   const chromatic = merged
     .filter(
       (c) =>
         !isPaddingBg(c) &&
         c.hsl.l <= 0.86 &&
-        ((c.hsl.s >= 0.2 && c.hsl.l >= 0.18) ||
-          (c.hsl.h >= 155 && c.hsl.h <= 205 && c.hsl.s >= 0.45 && c.hsl.l >= 0.12))
+        ((c.hsl.s >= 0.22 && c.hsl.l >= 0.19) ||
+          (c.hsl.h >= 150 && c.hsl.h <= 212 && c.hsl.s >= 0.42 && c.hsl.l >= 0.08))
     )
     .sort((a, b) => {
       const aScore = a.count * (0.6 + a.hsl.s * 1.9) * (1 - Math.abs(a.hsl.l - 0.5) * 0.5);
@@ -412,44 +412,52 @@ export function extractPaletteFromRgba(
         })
       : hslToHex({ h: pHsl.h, s: 0.15, l: 0.38 });
 
-  // Pick Secondary: prioritize distinct contrasting hue (e.g., ocean turquoise alongside gold)
-  const secondaryCandidates = chromatic
-    .filter((c) => c !== primaryCluster && (hueDistance(c.hsl.h, pHsl.h) >= 45 || colorDistance(c.rgb, primaryCluster.rgb) >= 90))
+  // Pick Secondary: STRICTLY prefer a genuinely distinct contrasting hue (>= 42 deg away, e.g. turquoise vs gold)
+  // so darker shaded browns/bevels of the same gold hue never steal the secondary slot.
+  const distinctHueCandidates = chromatic
+    .filter((c) => c !== primaryCluster && hueDistance(c.hsl.h, pHsl.h) >= 42)
     .sort((a, b) => {
-      const aHueBonus = hueDistance(a.hsl.h, pHsl.h) >= 75 ? 4.2 : 1.0;
-      const bHueBonus = hueDistance(b.hsl.h, pHsl.h) >= 75 ? 4.2 : 1.0;
-      const aScore = a.count * (0.5 + a.hsl.s * 2.0) * aHueBonus;
-      const bScore = b.count * (0.5 + b.hsl.s * 2.0) * bHueBonus;
+      const aHueBonus = hueDistance(a.hsl.h, pHsl.h) >= 75 ? 4.5 : 1.5;
+      const bHueBonus = hueDistance(b.hsl.h, pHsl.h) >= 75 ? 4.5 : 1.5;
+      const aScore = a.count * (0.4 + a.hsl.s * 2.2) * aHueBonus;
+      const bScore = b.count * (0.4 + b.hsl.s * 2.2) * bHueBonus;
       return bScore - aScore;
     });
 
   const secondaryCluster =
-    secondaryCandidates[0] ||
+    distinctHueCandidates[0] ||
+    chromatic.find((c) => c !== primaryCluster && colorDistance(c.rgb, primaryCluster.rgb) >= 95) ||
     merged.find(
       (c) =>
         !isPaddingBg(c) &&
         c.hsl.l > 0.22 &&
         c.hsl.l < 0.78 &&
-        colorDistance(c.rgb, primaryCluster.rgb) >= 75
+        colorDistance(c.rgb, primaryCluster.rgb) >= 85
     );
 
   const secondaryHex = secondaryCluster
-    ? hslToHex({
-        h: secondaryCluster.hsl.h,
-        s: Math.max(0.52, Math.min(0.9, secondaryCluster.hsl.s)),
-        l: Math.max(0.28, Math.min(0.48, secondaryCluster.hsl.l))
-      })
+    ? (() => {
+        const sHsl = secondaryCluster.hsl;
+        const isCoolOcean = sHsl.h >= 155 && sHsl.h <= 220;
+        return hslToHex({
+          h: sHsl.h,
+          s: isCoolOcean ? Math.max(0.68, Math.min(0.9, sHsl.s)) : Math.max(0.5, Math.min(0.9, sHsl.s)),
+          l: isCoolOcean ? Math.max(0.28, Math.min(0.42, sHsl.l + 0.1)) : Math.max(0.28, Math.min(0.48, sHsl.l))
+        });
+      })()
     : hslToHex({
         h: (pHsl.h + 148) % 360,
         s: 0.78,
         l: 0.32
       });
 
-  // Pick Accent: third chromatic or champagne highlight
+  // Pick Accent: distinct 3rd hue cluster (avoid picking a dull brown bevel shadow when warm gold + turquoise exist)
   const accentCluster = chromatic.find(
     (c) =>
-      colorDistance(c.rgb, primaryCluster.rgb) >= 70 &&
-      (!secondaryCluster || colorDistance(c.rgb, secondaryCluster.rgb) >= 65)
+      c !== primaryCluster &&
+      c !== secondaryCluster &&
+      hueDistance(c.hsl.h, pHsl.h) >= 35 &&
+      (!secondaryCluster || hueDistance(c.hsl.h, secondaryCluster.hsl.h) >= 35)
   );
   const accentHex = accentCluster
     ? hslToHex({
@@ -458,9 +466,9 @@ export function extractPaletteFromRgba(
         l: Math.max(0.42, Math.min(0.76, accentCluster.hsl.l))
       })
     : isWarmGoldHue
-      ? hslToHex({ h: pHsl.h, s: 0.7, l: 0.85 })
+      ? '#f4e5bf'
       : secondaryCluster
-        ? hslToHex({ h: (secondaryCluster.hsl.h + 12) % 360, s: 0.65, l: 0.45 })
+        ? hslToHex({ h: (secondaryCluster.hsl.h + 12) % 360, s: 0.68, l: 0.46 })
         : hslToHex({ h: (pHsl.h + 32) % 360, s: 0.6, l: 0.48 });
 
   // Pick Dark foundation (luxury black / charcoal, never brown)
@@ -509,7 +517,7 @@ export function extractPaletteFromRgba(
 }
 
 export async function extractColorsFromImageFile(file: File): Promise<BrandPaletteInput> {
-  const maxDim = 160;
+  const maxDim = 240;
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d');
   if (!ctx) {

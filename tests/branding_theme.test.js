@@ -179,18 +179,19 @@ test('Color extraction & dynamic theme engine: gold+turquoise+navy logo, light/d
   assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--brand-secondary-text']) >= 4.5);
   assert.ok(getContrastRatio(hLight['--surface-background'], hLight['--brand-primary-text']) >= 4.5);
 
-  // 5. Large near-black luxury logo background must never override gold/turquoise accents
+  // 5. Large near-black luxury logo background & shaded dark-brown gold bevels must never beat ocean turquoise secondary
   const blackBgLogo = makeRgba([
     { r: 11, g: 13, b: 18, a: 255, count: 1400 },   // Large #0B0D12 luxury black field
-    { r: 214, g: 167, b: 71, a: 255, count: 160 },  // #D6A747 metallic gold emblem
-    { r: 8, g: 127, b: 140, a: 255, count: 110 },   // #087F8C ocean turquoise resin wave
+    { r: 214, g: 167, b: 71, a: 255, count: 400 },  // #D6A747 metallic gold emblem
+    { r: 157, g: 94, b: 15, a: 255, count: 250 },   // #9d5e0f dark brown/bronze bevel shadow (must NOT win secondary!)
+    { r: 6, g: 87, b: 117, a: 255, count: 95 },     // Deep ocean turquoise resin wave inside 'A'
     { r: 244, g: 229, b: 191, a: 255, count: 80 }   // #F4E5BF champagne highlight
   ]);
   const blackLogoPalette = extractPaletteFromRgba(blackBgLogo);
   const bpHsl = rgbToHsl(hexToRgb(blackLogoPalette.primary));
   const bsHsl = rgbToHsl(hexToRgb(blackLogoPalette.secondary));
   assert.ok(bpHsl.h >= 25 && bpHsl.h <= 60, `Expected gold primary even on black logo background, got ${blackLogoPalette.primary}`);
-  assert.ok(bsHsl.h >= 165 && bsHsl.h <= 215, `Expected turquoise secondary even on black logo background, got ${blackLogoPalette.secondary}`);
+  assert.ok(bsHsl.h >= 165 && bsHsl.h <= 220, `Expected ocean turquoise secondary (never brown #9d5e0f), got ${blackLogoPalette.secondary}`);
 });
 
 test('Image validation: PNG/JPG/WebP accepted; executables, bad dimensions, MIME mismatches rejected', () => {

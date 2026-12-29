@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Check, Moon, Palette, RefreshCw, RotateCcw, Save, Sparkles, Sun, X } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
+  hexToRgb,
   normalizeHex,
+  rgbToHsl,
   THEME_PRESETS,
   type BrandPaletteInput,
   type ThemeMode,
@@ -279,14 +281,20 @@ export function ThemeCustomizer(props: {
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold">Saved Extracted Logo Color Roles</p>
-              {hasLogo && !displayedExtracted.dark && (
+              {hasLogo && (() => {
+                if (!displayedExtracted.dark) return true;
+                const pH = rgbToHsl(hexToRgb(displayedExtracted.primary)).h;
+                const sH = rgbToHsl(hexToRgb(displayedExtracted.secondary)).h;
+                const diff = Math.abs(pH - sH) % 360;
+                return (diff > 180 ? 360 - diff : diff) < 42;
+              })() && (
                 <button
                   type="button"
                   onClick={handleRegenerateFromLogo}
                   className="text-xs font-medium hover:underline cursor-pointer"
-                  style={{ color: 'var(--brand-primary-text)' }}
+                  style={{ color: 'var(--brand-secondary-text)' }}
                 >
-                  Upgrade palette from logo now →
+                  Re-extract distinct turquoise palette from logo →
                 </button>
               )}
             </div>
