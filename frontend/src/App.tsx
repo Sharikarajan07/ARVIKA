@@ -358,14 +358,18 @@ export default function App() {
               gstEnabled={gstEnabled}
               onChanged={loadAllData}
               onPrint={async (id) => {
-                const res = await api.getQuotation(id);
-                setPrintState({
-                  kind: 'quotation',
-                  doc: res.quotation,
-                  items: res.items,
-                  measurements: res.measurements,
-                  materialEstimates: res.material_estimates
-                });
+                try {
+                  const res = await api.getQuotation(id);
+                  setPrintState({
+                    kind: 'quotation',
+                    doc: res.quotation,
+                    items: res.items,
+                    measurements: res.measurements,
+                    materialEstimates: res.material_estimates
+                  });
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Failed to load quotation for printing');
+                }
               }}
               onError={setError}
               onNotice={setNotice}
@@ -380,13 +384,17 @@ export default function App() {
               gstEnabled={gstEnabled}
               onChanged={loadAllData}
               onPrint={async (id) => {
-                const res = await api.getInvoice(id);
-                setPrintState({
-                  kind: 'invoice',
-                  doc: res.invoice,
-                  items: res.items,
-                  payments: res.payments
-                });
+                try {
+                  const res = await api.getInvoice(id);
+                  setPrintState({
+                    kind: 'invoice',
+                    doc: res.invoice,
+                    items: res.items,
+                    payments: res.payments
+                  });
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Failed to load invoice for printing');
+                }
               }}
               onError={setError}
               onNotice={setNotice}

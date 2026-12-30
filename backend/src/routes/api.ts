@@ -30,6 +30,12 @@ import {
 } from '../middleware/security';
 import { handlePhase1Request } from './phase1';
 import { handleBrandingRequest } from './branding';
+import {
+  validateOptionalEmail,
+  validateOptionalGstin,
+  validateOptionalPhone,
+  validateOptionalStateCode
+} from '../domain/validation';
 
 export interface AppContext {
   getDb: () => SqliteDb;
@@ -314,15 +320,11 @@ export async function handleApiRequest(
     const body = await readJsonBody(req);
 
     const customerName = cleanString(body.customer_name, 'customer_name', 150, true)!;
-    const phone = cleanString(body.phone, 'phone', 30, false);
-    const email = cleanString(body.email, 'email', 150, false);
+    const phone = validateOptionalPhone(cleanString(body.phone, 'phone', 30, false));
+    const email = validateOptionalEmail(cleanString(body.email, 'email', 150, false));
     const address = cleanString(body.address, 'address', 500, false);
-    const gstin = cleanString(body.gstin, 'gstin', 15, false);
-    const stateCode = cleanString(body.state_code, 'state_code', 4, false);
-
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new HttpError(400, 'Please enter a valid email address');
-    }
+    const gstin = validateOptionalGstin(cleanString(body.gstin, 'gstin', 15, false));
+    const stateCode = validateOptionalStateCode(cleanString(body.state_code, 'state_code', 4, false));
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -331,7 +333,7 @@ export async function handleApiRequest(
     db.prepare(`
       INSERT INTO customers (id, business_id, customer_name, phone, email, address, gstin, state_code, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, session.businessId, customerName, phone, email, address, gstin ? gstin.toUpperCase() : null, stateCode, now, now);
+    `).run(id, session.businessId, customerName, phone, email, address, gstin, stateCode, now, now);
 
     const created = db
       .prepare(`
@@ -356,15 +358,11 @@ export async function handleApiRequest(
     if (method === 'PUT') {
       const body = await readJsonBody(req);
       const customerName = cleanString(body.customer_name, 'customer_name', 150, true)!;
-      const phone = cleanString(body.phone, 'phone', 30, false);
-      const email = cleanString(body.email, 'email', 150, false);
+      const phone = validateOptionalPhone(cleanString(body.phone, 'phone', 30, false));
+      const email = validateOptionalEmail(cleanString(body.email, 'email', 150, false));
       const address = cleanString(body.address, 'address', 500, false);
-      const gstin = cleanString(body.gstin, 'gstin', 15, false);
-      const stateCode = cleanString(body.state_code, 'state_code', 4, false);
-
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new HttpError(400, 'Please enter a valid email address');
-      }
+      const gstin = validateOptionalGstin(cleanString(body.gstin, 'gstin', 15, false));
+      const stateCode = validateOptionalStateCode(cleanString(body.state_code, 'state_code', 4, false));
 
       const now = new Date().toISOString();
       const info = db
@@ -373,7 +371,7 @@ export async function handleApiRequest(
           SET customer_name = ?, phone = ?, email = ?, address = ?, gstin = ?, state_code = ?, updated_at = ?
           WHERE id = ? AND business_id = ?
         `)
-        .run(customerName, phone, email, address, gstin ? gstin.toUpperCase() : null, stateCode, now, customerId, session.businessId);
+        .run(customerName, phone, email, address, gstin, stateCode, now, customerId, session.businessId);
 
       if (info.changes === 0) {
         throw new HttpError(404, 'Customer not found');

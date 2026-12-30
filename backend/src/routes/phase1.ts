@@ -14,6 +14,14 @@ import {
   type MeasurementInput
 } from '../domain/sqft';
 import { writeAuditLog } from '../domain/audit';
+import {
+  resolveEffectiveStateCode,
+  validateOptionalEmail,
+  validateOptionalGstin,
+  validateOptionalPhone,
+  validateOptionalPincode,
+  validateOptionalStateCode
+} from '../domain/validation';
 
 function optStr(val: unknown, field: string, maxLen: number): string | null {
   if (val === undefined || val === null || val === '') return null;
@@ -37,12 +45,18 @@ function reqInt(val: unknown, field: string, min: number, max: number): number {
 }
 
 function validateGstin(gstin: string | null): string | null {
-  if (!gstin) return null;
-  const upper = gstin.toUpperCase();
-  if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/.test(upper)) {
-    throw new HttpError(400, 'Invalid GSTIN format (expected 15-character GSTIN)');
+  return validateOptionalGstin(gstin);
+}
+
+function assertItemRelations(db: SqliteDb, businessId: string, categoryId: string | null, unitId: string | null): void {
+  if (categoryId) {
+    const cat = db.prepare('SELECT id FROM categories WHERE id = ? AND business_id = ?').get(categoryId, businessId);
+    if (!cat) throw new HttpError(400, 'Selected category does not exist');
   }
-  return upper;
+  if (unitId) {
+    const unit = db.prepare('SELECT id FROM units WHERE id = ? AND business_id = ?').get(unitId, businessId);
+    if (!unit) throw new HttpError(400, 'Selected unit does not exist');
+  }
 }
 
 function validateDate(val: unknown, field: string, fallbackToday = false): string {
@@ -227,13 +241,12 @@ export async function handlePhase1Request(params: {
       if (gstEnabled && !gstin) {
         throw new HttpError(400, 'Cannot enable GST while GSTIN is blank');
       }
-      const email = optStr(body.email, 'email', 150);
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        throw new HttpError(400, 'Invalid email address');
-      }
+      const email = validateOptionalEmail(optStr(body.email, 'email', 150));
+      const phone = validateOptionalPhone(optStr(body.phone, 'phone', 30));
+      const pincode = validateOptionalPincode(optStr(body.pincode, 'pincode', 12));
       const invoicePrefix = reqStr(body.invoice_prefix ?? 'INV', 'invoice_prefix', 12).toUpperCase();
       const quotationPrefix = reqStr(body.quotation_prefix ?? 'QTN', 'quotation_prefix', 12).toUpperCase();
-      const stateCode = optStr(body.state_code, 'state_code', 4);
+      const stateCode = validateOptionalStateCode(optStr(body.state_code, 'state_code', 4));
       const now = new Date().toISOString();
 
       db.prepare(`
@@ -253,8 +266,8 @@ export async function handlePhase1Request(params: {
         optStr(body.city, 'city', 100),
         optStr(body.state, 'state', 100),
         stateCode,
-        optStr(body.pincode, 'pincode', 12),
-        optStr(body.phone, 'phone', 30),
+        pincode,
+        phone,
         email,
         invoicePrefix,
         quotationPrefix,
@@ -299,6 +312,9 @@ export async function handlePhase1Request(params: {
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       const gstin = validateGstin(optStr(body.gstin, 'gstin', 15));
+      const phone = validateOptionalPhone(optStr(body.phone, 'phone', 30));
+      const email = validateOptionalEmail(optStr(body.email, 'email', 150));
+      const stateCode = validateOptionalStateCode(optStr(body.state_code, 'state_code', 4));
       db.prepare(`
         INSERT INTO suppliers (id, business_id, supplier_name, phone, email, address, gstin, state_code, notes, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -306,11 +322,11 @@ export async function handlePhase1Request(params: {
         id,
         session.businessId,
         reqStr(body.supplier_name, 'supplier_name', 150),
-        optStr(body.phone, 'phone', 30),
-        optStr(body.email, 'email', 150),
+        phone,
+        email,
         optStr(body.address, 'address', 500),
         gstin,
-        optStr(body.state_code, 'state_code', 4),
+        stateCode,
         optStr(body.notes, 'notes', 500),
         now,
         now
@@ -326,6 +342,10 @@ export async function handlePhase1Request(params: {
     assertCsrf(req, session);
     if (method === 'PUT') {
       const body = await readJsonBody(req);
+      const phone = validateOptionalPhone(optStr(body.phone, 'phone', 30));
+      const email = validateOptionalEmail(optStr(body.email, 'email', 150));
+      const gstin = validateGstin(optStr(body.gstin, 'gstin', 15));
+      const stateCode = validateOptionalStateCode(optStr(body.state_code, 'state_code', 4));
       const info = db
         .prepare(`
           UPDATE suppliers SET supplier_name = ?, phone = ?, email = ?, address = ?, gstin = ?, state_code = ?, notes = ?, updated_at = ?
@@ -333,11 +353,11 @@ export async function handlePhase1Request(params: {
         `)
         .run(
           reqStr(body.supplier_name, 'supplier_name', 150),
-          optStr(body.phone, 'phone', 30),
-          optStr(body.email, 'email', 150),
+          phone,
+          email,
           optStr(body.address, 'address', 500),
-          validateGstin(optStr(body.gstin, 'gstin', 15)),
-          optStr(body.state_code, 'state_code', 4),
+          gstin,
+          stateCode,
           optStr(body.notes, 'notes', 500),
           new Date().toISOString(),
           id,
@@ -461,6 +481,9 @@ export async function handlePhase1Request(params: {
       if (itemType !== 'product' && itemType !== 'service') {
         throw new HttpError(400, 'item_type must be product or service');
       }
+      const categoryId = optStr(body.category_id, 'category_id', 64);
+      const unitId = optStr(body.unit_id, 'unit_id', 64);
+      assertItemRelations(db, session.businessId, categoryId, unitId);
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       db.prepare(`
@@ -476,8 +499,8 @@ export async function handlePhase1Request(params: {
         optStr(body.sku, 'sku', 50),
         reqStr(body.name, 'name', 200),
         optStr(body.description, 'description', 500),
-        optStr(body.category_id, 'category_id', 64),
-        optStr(body.unit_id, 'unit_id', 64),
+        categoryId,
+        unitId,
         optStr(body.hsn_sac, 'hsn_sac', 20),
         reqInt(body.unit_price_paise, 'unit_price_paise', 0, 100_000_000_000),
         body.gst_rate_bps === undefined ? 0 : reqInt(body.gst_rate_bps, 'gst_rate_bps', 0, 2800),
@@ -502,6 +525,9 @@ export async function handlePhase1Request(params: {
       if (itemType !== 'product' && itemType !== 'service') {
         throw new HttpError(400, 'item_type must be product or service');
       }
+      const categoryId = optStr(body.category_id, 'category_id', 64);
+      const unitId = optStr(body.unit_id, 'unit_id', 64);
+      assertItemRelations(db, session.businessId, categoryId, unitId);
       const info = db
         .prepare(`
           UPDATE items SET
@@ -515,8 +541,8 @@ export async function handlePhase1Request(params: {
           optStr(body.sku, 'sku', 50),
           reqStr(body.name, 'name', 200),
           optStr(body.description, 'description', 500),
-          optStr(body.category_id, 'category_id', 64),
-          optStr(body.unit_id, 'unit_id', 64),
+          categoryId,
+          unitId,
           optStr(body.hsn_sac, 'hsn_sac', 20),
           reqInt(body.unit_price_paise, 'unit_price_paise', 0, 100_000_000_000),
           body.gst_rate_bps === undefined ? 0 : reqInt(body.gst_rate_bps, 'gst_rate_bps', 0, 2800),
@@ -601,8 +627,8 @@ export async function handlePhase1Request(params: {
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,
-        businessStateCode: business.state_code,
-        customerStateCode: custSnap.state_code,
+        businessStateCode: resolveEffectiveStateCode(business.state_code, business.gstin),
+        customerStateCode: resolveEffectiveStateCode(custSnap.state_code, custSnap.gstin),
         documentDiscountPaise: body.discount_paise === undefined ? 0 : reqInt(body.discount_paise, 'discount_paise', 0, 100_000_000_000)
       });
 
@@ -774,8 +800,8 @@ export async function handlePhase1Request(params: {
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,
-        businessStateCode: business.state_code,
-        customerStateCode: custSnap.state_code,
+        businessStateCode: resolveEffectiveStateCode(business.state_code, business.gstin),
+        customerStateCode: resolveEffectiveStateCode(custSnap.state_code, custSnap.gstin),
         documentDiscountPaise: body.discount_paise === undefined ? 0 : reqInt(body.discount_paise, 'discount_paise', 0, 100_000_000_000)
       });
 
@@ -877,10 +903,22 @@ export async function handlePhase1Request(params: {
     }
     if (method === 'DELETE') {
       assertCsrf(req, session);
-      const q = db.prepare('SELECT status FROM quotations WHERE id = ? AND business_id = ?').get(id, session.businessId) as { status: string } | undefined;
+      const q = db.prepare('SELECT status, quotation_number FROM quotations WHERE id = ? AND business_id = ?').get(id, session.businessId) as
+        | { status: string; quotation_number: string }
+        | undefined;
       if (!q) throw new HttpError(404, 'Quotation not found');
       if (q.status === 'converted') throw new HttpError(409, 'Converted quotations cannot be deleted');
-      db.prepare('DELETE FROM quotations WHERE id = ? AND business_id = ?').run(id, session.businessId);
+      db.transaction(() => {
+        db.prepare('DELETE FROM quotations WHERE id = ? AND business_id = ?').run(id, session.businessId);
+        writeAuditLog(db, {
+          businessId: session.businessId,
+          userId: session.userId,
+          entityType: 'quotation',
+          entityId: id,
+          action: 'deleted',
+          details: { quotation_number: q.quotation_number }
+        });
+      })();
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -916,6 +954,12 @@ export async function handlePhase1Request(params: {
       if (!q) throw new HttpError(404, 'Quotation not found');
       if (q.status === 'converted' || q.status === 'cancelled') {
         throw new HttpError(409, 'Quotation cannot be converted in its current status');
+      }
+      const existingInv = db
+        .prepare("SELECT id, invoice_number FROM invoices WHERE quotation_id = ? AND business_id = ? AND status != 'cancelled' LIMIT 1")
+        .get(id, session.businessId) as { id: string; invoice_number: string } | undefined;
+      if (existingInv) {
+        throw new HttpError(409, `Quotation is already converted (${existingInv.invoice_number})`);
       }
       const qItems = db.prepare('SELECT * FROM quotation_items WHERE quotation_id = ?').all(id) as Array<Record<string, unknown>>;
       const business = getBusinessRow(db, session.businessId);
@@ -1032,8 +1076,8 @@ export async function handlePhase1Request(params: {
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,
-        businessStateCode: business.state_code,
-        customerStateCode: custSnap.state_code,
+        businessStateCode: resolveEffectiveStateCode(business.state_code, business.gstin),
+        customerStateCode: resolveEffectiveStateCode(custSnap.state_code, custSnap.gstin),
         documentDiscountPaise: body.discount_paise === undefined ? 0 : reqInt(body.discount_paise, 'discount_paise', 0, 100_000_000_000)
       });
 
@@ -1110,15 +1154,138 @@ export async function handlePhase1Request(params: {
   }
 
   const invDetailMatch = /^\/api\/invoices\/([a-zA-Z0-9-]+)$/.exec(pathname);
-  if (invDetailMatch && method === 'GET') {
+  if (invDetailMatch) {
     const id = invDetailMatch[1];
     const session = getAuthenticatedSession(ctx, req);
-    const invoice = db.prepare('SELECT * FROM invoices WHERE id = ? AND business_id = ?').get(id, session.businessId);
-    if (!invoice) throw new HttpError(404, 'Invoice not found');
-    const items = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(id);
-    const payments = db.prepare('SELECT * FROM payments WHERE invoice_id = ? AND business_id = ? ORDER BY payment_date DESC').all(id, session.businessId);
-    sendJson(res, 200, { invoice, items, payments });
-    return true;
+    if (method === 'GET') {
+      const invoice = db.prepare('SELECT * FROM invoices WHERE id = ? AND business_id = ?').get(id, session.businessId);
+      if (!invoice) throw new HttpError(404, 'Invoice not found');
+      const items = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(id);
+      const payments = db.prepare('SELECT * FROM payments WHERE invoice_id = ? AND business_id = ? ORDER BY payment_date DESC').all(id, session.businessId);
+      sendJson(res, 200, { invoice, items, payments });
+      return true;
+    }
+    if (method === 'PUT') {
+      assertCsrf(req, session);
+      const existingInv = db
+        .prepare('SELECT id, status, amount_paid_paise FROM invoices WHERE id = ? AND business_id = ?')
+        .get(id, session.businessId) as { id: string; status: string; amount_paid_paise: number } | undefined;
+      if (!existingInv) throw new HttpError(404, 'Invoice not found');
+      if (existingInv.status === 'cancelled') {
+        throw new HttpError(409, 'Cancelled invoices cannot be edited');
+      }
+      const payCountRow = db
+        .prepare('SELECT COUNT(*) AS cnt FROM payments WHERE invoice_id = ? AND business_id = ?')
+        .get(id, session.businessId) as { cnt: number };
+      if (existingInv.amount_paid_paise > 0 || payCountRow.cnt > 0 || existingInv.status !== 'unpaid') {
+        throw new HttpError(409, 'Invoices with recorded payments cannot be edited');
+      }
+
+      const body = await readJsonBody(req);
+      const customerId = optStr(body.customer_id, 'customer_id', 64);
+      const lineItems = parseLineItems(body.items);
+      const business = getBusinessRow(db, session.businessId);
+
+      let custSnap = {
+        name: optStr(body.customer_name, 'customer_name', 150) || 'Walk-in Customer',
+        phone: optStr(body.customer_phone, 'customer_phone', 30),
+        email: optStr(body.customer_email, 'customer_email', 150),
+        address: optStr(body.customer_address, 'customer_address', 500),
+        gstin: optStr(body.customer_gstin, 'customer_gstin', 15),
+        state_code: optStr(body.customer_state_code, 'customer_state_code', 4)
+      };
+
+      if (customerId) {
+        const cust = db
+          .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
+          .get(customerId, session.businessId) as
+          | { customer_name: string; phone: string | null; email: string | null; address: string | null; gstin: string | null; state_code: string | null }
+          | undefined;
+        if (!cust) throw new HttpError(404, 'Customer not found');
+        custSnap = {
+          name: cust.customer_name,
+          phone: cust.phone,
+          email: cust.email,
+          address: cust.address,
+          gstin: cust.gstin,
+          state_code: cust.state_code
+        };
+      }
+
+      const totals = calculateDocumentTotals({
+        items: lineItems,
+        gstEnabled: business.gst_enabled === 1,
+        businessGstin: business.gstin,
+        businessStateCode: resolveEffectiveStateCode(business.state_code, business.gstin),
+        customerStateCode: resolveEffectiveStateCode(custSnap.state_code, custSnap.gstin),
+        documentDiscountPaise: body.discount_paise === undefined ? 0 : reqInt(body.discount_paise, 'discount_paise', 0, 100_000_000_000)
+      });
+
+      const invoiceDate = validateDate(body.invoice_date, 'invoice_date', true);
+      const dueDate = body.due_date ? validateDate(body.due_date, 'due_date') : null;
+      const now = new Date().toISOString();
+
+      const tx = db.transaction(() => {
+        db.prepare(`
+          UPDATE invoices SET
+            customer_id = ?,
+            business_name_snapshot = ?, business_gstin_snapshot = ?, business_address_snapshot = ?,
+            customer_name_snapshot = ?, customer_phone_snapshot = ?, customer_email_snapshot = ?,
+            customer_address_snapshot = ?, customer_gstin_snapshot = ?, customer_state_code_snapshot = ?,
+            invoice_date = ?, due_date = ?, gst_enabled_snapshot = ?, is_interstate = ?,
+            subtotal_paise = ?, discount_paise = ?, taxable_paise = ?,
+            cgst_paise = ?, sgst_paise = ?, igst_paise = ?, total_paise = ?,
+            balance_due_paise = ?, notes = ?, terms = ?, updated_at = ?
+          WHERE id = ? AND business_id = ?
+        `).run(
+          customerId,
+          business.business_name,
+          totals.gst_applied ? business.gstin : null,
+          formatBusinessAddress(business),
+          custSnap.name, custSnap.phone, custSnap.email,
+          custSnap.address, custSnap.gstin, custSnap.state_code,
+          invoiceDate, dueDate, totals.gst_applied ? 1 : 0, totals.is_interstate ? 1 : 0,
+          totals.subtotal_paise, totals.discount_paise, totals.taxable_paise,
+          totals.cgst_paise, totals.sgst_paise, totals.igst_paise, totals.total_paise,
+          totals.total_paise,
+          optStr(body.notes, 'notes', 1000),
+          optStr(body.terms, 'terms', 1000) ?? business.terms_and_conditions,
+          now, id, session.businessId
+        );
+
+        db.prepare('DELETE FROM invoice_items WHERE invoice_id = ?').run(id);
+        const insLine = db.prepare(`
+          INSERT INTO invoice_items (
+            id, invoice_id, item_id, item_name_snapshot, hsn_sac_snapshot, unit_code_snapshot,
+            quantity_milli, unit_price_paise, discount_paise, gst_rate_bps,
+            taxable_paise, cgst_paise, sgst_paise, igst_paise, line_total_paise
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `);
+        for (const l of totals.lines) {
+          insLine.run(
+            crypto.randomUUID(), id, l.item_id, l.item_name_snapshot, l.hsn_sac_snapshot, l.unit_code_snapshot,
+            l.quantity_milli, l.unit_price_paise, l.discount_paise, l.gst_rate_bps,
+            l.taxable_paise, l.cgst_paise, l.sgst_paise, l.igst_paise, l.line_total_paise
+          );
+        }
+
+        writeAuditLog(db, {
+          businessId: session.businessId,
+          userId: session.userId,
+          entityType: 'invoice',
+          entityId: id,
+          action: 'updated',
+          details: { total_paise: totals.total_paise, gst_applied: totals.gst_applied }
+        });
+      });
+      tx();
+
+      const invoice = db.prepare('SELECT * FROM invoices WHERE id = ?').get(id);
+      const items = db.prepare('SELECT * FROM invoice_items WHERE invoice_id = ?').all(id);
+      const payments = db.prepare('SELECT * FROM payments WHERE invoice_id = ? AND business_id = ? ORDER BY payment_date DESC').all(id, session.businessId);
+      sendJson(res, 200, { invoice, items, payments });
+      return true;
+    }
   }
 
   const invCancelMatch = /^\/api\/invoices\/([a-zA-Z0-9-]+)\/cancel$/.exec(pathname);
@@ -1334,6 +1501,13 @@ export async function handlePhase1Request(params: {
     const session = getAuthenticatedSession(ctx, req);
     const from = (url.searchParams.get('from') || '0000-01-01').trim();
     const to = (url.searchParams.get('to') || '9999-12-31').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) {
+      throw new HttpError(400, 'Report dates must use YYYY-MM-DD format');
+    }
+    if (from > to) {
+      throw new HttpError(400, '"From" date cannot be after "To" date');
+    }
+
     const summary = db
       .prepare(`
         SELECT
@@ -1358,7 +1532,34 @@ export async function handlePhase1Request(params: {
         ORDER BY invoice_date DESC, created_at DESC
       `)
       .all(session.businessId, from, to);
-    sendJson(res, 200, { from, to, summary, invoices });
+    const payments = db
+      .prepare(`
+        SELECT p.id, p.invoice_id, p.payment_date, p.amount_paise, p.payment_mode, p.reference_number, p.notes,
+               i.invoice_number, i.customer_name_snapshot
+        FROM payments p
+        JOIN invoices i ON i.id = p.invoice_id
+        WHERE p.business_id = ? AND p.payment_date >= ? AND p.payment_date <= ?
+        ORDER BY p.payment_date DESC, p.created_at DESC
+      `)
+      .all(session.businessId, from, to);
+    const payment_summary = db
+      .prepare(`
+        SELECT
+          COUNT(*) AS payment_count,
+          COALESCE(SUM(amount_paise), 0) AS total_collected_paise
+        FROM payments
+        WHERE business_id = ? AND payment_date >= ? AND payment_date <= ?
+      `)
+      .get(session.businessId, from, to);
+    const outstanding_invoices = db
+      .prepare(`
+        SELECT id, invoice_number, invoice_date, customer_name_snapshot, status, total_paise, amount_paid_paise, balance_due_paise
+        FROM invoices
+        WHERE business_id = ? AND status IN ('unpaid', 'partial') AND balance_due_paise > 0
+        ORDER BY invoice_date ASC, created_at ASC
+      `)
+      .all(session.businessId);
+    sendJson(res, 200, { from, to, summary, invoices, payments, payment_summary, outstanding_invoices });
     return true;
   }
 

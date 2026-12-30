@@ -21,6 +21,7 @@ export function CustomersView(props: {
 }) {
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CustomerRecord | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export function CustomersView(props: {
     setAddress('');
     setGstin('');
     setStateCode('');
+    setModalError('');
     setModalOpen(true);
   }
 
@@ -51,12 +53,14 @@ export function CustomersView(props: {
     setAddress(c.address || '');
     setGstin(c.gstin || '');
     setStateCode(c.state_code || '');
+    setModalError('');
     setModalOpen(true);
   }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     props.onError('');
+    setModalError('');
     setSaving(true);
     try {
       const payload = {
@@ -77,7 +81,9 @@ export function CustomersView(props: {
       setModalOpen(false);
       await props.onReload(search);
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Failed to save customer');
+      const msg = err instanceof Error ? err.message : 'Failed to save customer';
+      setModalError(msg);
+      props.onError(msg);
     } finally {
       setSaving(false);
     }
@@ -121,7 +127,15 @@ export function CustomersView(props: {
             className="flex gap-2 w-full sm:w-auto"
           >
             <div className="w-full sm:w-72">
-              <Input placeholder="Search by name, phone, or email..." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input
+                placeholder="Search by name, phone, or email..."
+                value={search}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSearch(val);
+                  if (!val.trim()) void props.onReload('');
+                }}
+              />
             </div>
             <Button type="submit" variant="secondary" size="sm">
               <Search size={14} />
@@ -166,7 +180,7 @@ export function CustomersView(props: {
                         type="button"
                         onClick={() => openEdit(c)}
                         className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
-                        style={{ color: 'var(--brand-primary)' }}
+                        style={{ color: 'var(--brand-primary-text)' }}
                       >
                         <Pencil size={12} />
                         <span>Edit</span>
@@ -196,6 +210,18 @@ export function CustomersView(props: {
         onClose={() => setModalOpen(false)}
       >
         <form onSubmit={handleSave} className="space-y-4">
+          {modalError && (
+            <div
+              className="rounded-lg border px-3 py-2 text-xs"
+              style={{
+                backgroundColor: 'var(--status-danger-soft)',
+                borderColor: 'var(--status-danger)',
+                color: 'var(--status-danger)'
+              }}
+            >
+              {modalError}
+            </div>
+          )}
           <Input required label="Customer Name *" placeholder="Full name or company" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Phone" placeholder="Phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -235,6 +261,7 @@ export function SuppliersView(props: {
 }) {
   const { suppliers, onChanged, onError, onNotice } = props;
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SupplierRecord | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -265,6 +292,7 @@ export function SuppliersView(props: {
     setAddress('');
     setGstin('');
     setStateCode('');
+    setModalError('');
     setModalOpen(true);
   }
 
@@ -276,12 +304,14 @@ export function SuppliersView(props: {
     setAddress(s.address || '');
     setGstin(s.gstin || '');
     setStateCode(s.state_code || '');
+    setModalError('');
     setModalOpen(true);
   }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     onError('');
+    setModalError('');
     setSaving(true);
     try {
       const payload = { supplier_name: name, phone, email, address, gstin, state_code: stateCode };
@@ -295,7 +325,9 @@ export function SuppliersView(props: {
       setModalOpen(false);
       await onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to save supplier');
+      const msg = err instanceof Error ? err.message : 'Failed to save supplier';
+      setModalError(msg);
+      onError(msg);
     } finally {
       setSaving(false);
     }
@@ -368,7 +400,7 @@ export function SuppliersView(props: {
                     <td className="py-3 px-4 text-xs" style={{ color: 'var(--text-secondary)' }}>{s.email || '—'}</td>
                     <td className="py-3 px-4 font-mono text-xs">{s.gstin || '—'}</td>
                     <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
-                      <button type="button" onClick={() => openEdit(s)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary)' }}>
+                      <button type="button" onClick={() => openEdit(s)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary-text)' }}>
                         <Pencil size={12} />
                         <span>Edit</span>
                       </button>
@@ -387,6 +419,18 @@ export function SuppliersView(props: {
 
       <Modal open={modalOpen} title={editingId ? 'Edit Supplier' : 'Add Supplier'} onClose={() => setModalOpen(false)}>
         <form onSubmit={handleSave} className="space-y-4">
+          {modalError && (
+            <div
+              className="rounded-lg border px-3 py-2 text-xs"
+              style={{
+                backgroundColor: 'var(--status-danger-soft)',
+                borderColor: 'var(--status-danger)',
+                color: 'var(--status-danger)'
+              }}
+            >
+              {modalError}
+            </div>
+          )}
           <Input required label="Supplier Name *" placeholder="Supplier business name" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -429,6 +473,7 @@ export function ItemsView(props: {
 }) {
   const { items, categories, units, gstEnabled, onChanged, onError, onNotice } = props;
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ItemRecord | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -461,6 +506,7 @@ export function ItemsView(props: {
     setHsnSac('');
     setPriceRupees('');
     setGstPct('0');
+    setModalError('');
     setModalOpen(true);
   }
 
@@ -474,12 +520,14 @@ export function ItemsView(props: {
     setHsnSac(it.hsn_sac || '');
     setPriceRupees((it.unit_price_paise / 100).toFixed(2));
     setGstPct(String(it.gst_rate_bps / 100));
+    setModalError('');
     setModalOpen(true);
   }
 
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     onError('');
+    setModalError('');
     setSaving(true);
     try {
       const unitPricePaise = parseRupeesInput(priceRupees);
@@ -504,7 +552,9 @@ export function ItemsView(props: {
       setModalOpen(false);
       await onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Failed to save item');
+      const msg = err instanceof Error ? err.message : 'Failed to save item';
+      setModalError(msg);
+      onError(msg);
     } finally {
       setSaving(false);
     }
@@ -593,7 +643,7 @@ export function ItemsView(props: {
                     <td className="py-3 px-4 text-right font-semibold tabular-nums">{formatINR(it.unit_price_paise)}</td>
                     {gstEnabled && <td className="py-3 px-4 text-right tabular-nums">{(it.gst_rate_bps / 100).toFixed(0)}%</td>}
                     <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
-                      <button type="button" onClick={() => openEdit(it)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary)' }}>
+                      <button type="button" onClick={() => openEdit(it)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary-text)' }}>
                         <Pencil size={12} />
                         <span>Edit</span>
                       </button>
@@ -612,6 +662,18 @@ export function ItemsView(props: {
 
       <Modal open={modalOpen} title={editingId ? 'Edit Product / Service' : 'Add Product / Service'} onClose={() => setModalOpen(false)}>
         <form onSubmit={handleSave} className="space-y-4">
+          {modalError && (
+            <div
+              className="rounded-lg border px-3 py-2 text-xs"
+              style={{
+                backgroundColor: 'var(--status-danger-soft)',
+                borderColor: 'var(--status-danger)',
+                color: 'var(--status-danger)'
+              }}
+            >
+              {modalError}
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select label="Type" value={itemType} onChange={(e) => setItemType(e.target.value as 'product' | 'service')}>
               <option value="product">Product</option>

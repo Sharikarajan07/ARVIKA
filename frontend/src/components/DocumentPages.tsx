@@ -106,19 +106,44 @@ function DocumentComposer(props: {
     materials: MaterialEstimateInputDto[];
     totalAreaMilliSqft: number;
   } | null;
+  editingInvoice?: {
+    invoice: InvoiceRecord;
+    lines: DraftLine[];
+  } | null;
   onCancel?: () => void;
   onCreated: () => Promise<void>;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }) {
-  const { kind, customers, items, gstEnabled, editingQuotation, onCancel, onCreated, onError, onNotice } = props;
-  const [customerId, setCustomerId] = useState(editingQuotation?.quotation.customer_id || '');
-  const [date, setDate] = useState(editingQuotation?.quotation.issue_date || new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState(editingQuotation?.quotation.notes || '');
-  const [discountRupees, setDiscountRupees] = useState(
-    editingQuotation ? (editingQuotation.quotation.discount_paise / 100).toFixed(2) : '0'
-  );
-  const [lines, setLines] = useState<DraftLine[]>(editingQuotation?.lines || [emptyLine()]);
+  const { kind, customers, items, gstEnabled, editingQuotation, editingInvoice, onCancel, onCreated, onError, onNotice } = props;
+  const initialCustId =
+    kind === 'quotation'
+      ? editingQuotation?.quotation.customer_id || ''
+      : editingInvoice?.invoice.customer_id || '';
+  const initialDate =
+    kind === 'quotation'
+      ? editingQuotation?.quotation.issue_date || new Date().toISOString().slice(0, 10)
+      : editingInvoice?.invoice.invoice_date || new Date().toISOString().slice(0, 10);
+  const initialNotes =
+    kind === 'quotation' ? editingQuotation?.quotation.notes || '' : editingInvoice?.invoice.notes || '';
+  const initialDiscount =
+    kind === 'quotation'
+      ? editingQuotation
+        ? (editingQuotation.quotation.discount_paise / 100).toFixed(2)
+        : '0'
+      : editingInvoice
+        ? (editingInvoice.invoice.discount_paise / 100).toFixed(2)
+        : '0';
+  const initialLines =
+    kind === 'quotation'
+      ? editingQuotation?.lines || [emptyLine()]
+      : editingInvoice?.lines || [emptyLine()];
+
+  const [customerId, setCustomerId] = useState(initialCustId);
+  const [date, setDate] = useState(initialDate);
+  const [notes, setNotes] = useState(initialNotes);
+  const [discountRupees, setDiscountRupees] = useState(initialDiscount);
+  const [lines, setLines] = useState<DraftLine[]>(initialLines);
   const [showCalc, setShowCalc] = useState(false);
   const [measurements, setMeasurements] = useState<MeasurementInputDto[]>(editingQuotation?.measurements || []);
   const [materials, setMaterials] = useState<MaterialEstimateInputDto[]>(editingQuotation?.materials || []);
@@ -154,12 +179,14 @@ function DocumentComposer(props: {
       const apiItems = lines.map((l) => {
         const qtyNum = Number(l.qty);
         if (!Number.isFinite(qtyNum) || qtyNum <= 0) throw new Error('Quantity must be greater than 0');
+        const qtyMilli = Math.round(qtyNum * 1000);
+        if (qtyMilli < 1) throw new Error('Quantity must be at least 0.001');
         return {
           item_id: l.item_id || null,
           item_name: l.item_name.trim(),
           unit_code: l.unit_code || null,
           hsn_sac: l.hsn_sac || null,
-          quantity_milli: Math.round(qtyNum * 1000),
+          quantity_milli: qtyMilli,
           unit_price_paise: parseRupeesInput(l.priceRupees),
           gst_rate_bps: gstEnabled ? Math.round(Number(l.gstPct || '0') * 100) : 0
         };
@@ -184,6 +211,15 @@ function DocumentComposer(props: {
           await api.createQuotation(payload);
           onNotice('Quotation created.');
         }
+      } else if (editingInvoice) {
+        await api.updateInvoice(editingInvoice.invoice.id, {
+          customer_id: customerId || null,
+          invoice_date: date,
+          discount_paise: discountPaise,
+          notes,
+          items: apiItems
+        });
+        onNotice('Invoice updated.');
       } else {
         await api.createInvoice({
           customer_id: customerId || null,
@@ -219,7 +255,9 @@ function DocumentComposer(props: {
               ? editingQuotation
                 ? `Edit Quotation · ${editingQuotation.quotation.quotation_number}`
                 : 'Create New Quotation'
-              : 'Create New Sales Invoice'}
+              : editingInvoice
+                ? `Edit Invoice · ${editingInvoice.invoice.invoice_number}`
+                : 'Create New Sales Invoice'}
           </h3>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
             {kind === 'quotation'
@@ -286,7 +324,7 @@ function DocumentComposer(props: {
               type="button"
               onClick={() => setShowCalc(true)}
               className="font-semibold hover:underline cursor-pointer"
-              style={{ color: 'var(--brand-primary)' }}
+              style={{ color: 'var(--brand-primary-text)' }}
             >
               Edit Rooms
             </button>
@@ -414,7 +452,9 @@ function DocumentComposer(props: {
                 ? editingQuotation
                   ? 'Update Quotation'
                   : 'Save Quotation'
-                : 'Save Invoice'}
+                : editingInvoice
+                  ? 'Update Invoice'
+                  : 'Save Invoice'}
           </Button>
         </div>
       </form>
@@ -437,6 +477,7 @@ export function QuotationsView(props: {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [confirmDelete, setConfirmDelete] = useState<QuotationRecord | null>(null);
   const [busyDelete, setBusyDelete] = useState(false);
+  const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
     quotation: QuotationRecord;
     lines: DraftLine[];
@@ -484,6 +525,21 @@ export function QuotationsView(props: {
       setComposerOpen(true);
     } catch (err) {
       props.onError(err instanceof Error ? err.message : 'Failed to load quotation');
+    }
+  }
+
+  async function handleStatusChange(q: QuotationRecord, nextStatus: string) {
+    if (q.status === nextStatus) return;
+    props.onError('');
+    setBusyActionId(q.id);
+    try {
+      await api.updateQuotationStatus(q.id, nextStatus);
+      props.onNotice(`Quotation ${q.quotation_number} marked as ${nextStatus}.`);
+      await props.onChanged();
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : 'Failed to update status');
+    } finally {
+      setBusyActionId(null);
     }
   }
 
@@ -542,7 +598,7 @@ export function QuotationsView(props: {
             />
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {['all', 'draft', 'sent', 'converted'].map((st) => (
+            {['all', 'draft', 'sent', 'accepted', 'rejected', 'converted'].map((st) => (
               <button
                 key={st}
                 type="button"
@@ -606,7 +662,23 @@ export function QuotationsView(props: {
                       {q.total_area_milli_sqft ? `${formatArea(q.total_area_milli_sqft)} sqft` : '—'}
                     </td>
                     <td className="py-3 px-3">
-                      <Badge tone={statusTone(q.status)}>{q.status}</Badge>
+                      {q.status === 'converted' ? (
+                        <Badge tone={statusTone(q.status)}>{q.status}</Badge>
+                      ) : (
+                        <select
+                          aria-label={`Status for ${q.quotation_number}`}
+                          value={q.status}
+                          disabled={busyActionId === q.id}
+                          onChange={(e) => void handleStatusChange(q, e.target.value)}
+                          className="themed-input rounded-md px-2 py-1 text-xs font-semibold capitalize"
+                        >
+                          <option value="draft">Draft</option>
+                          <option value="sent">Sent</option>
+                          <option value="accepted">Accepted</option>
+                          <option value="rejected">Rejected</option>
+                          <option value="cancelled">Cancelled</option>
+                        </select>
+                      )}
                     </td>
                     <td className="py-3 px-3 text-right font-semibold tabular-nums">{formatINR(q.total_paise)}</td>
                     <td className="py-3 px-3 text-right">
@@ -626,18 +698,22 @@ export function QuotationsView(props: {
                             type="button"
                             variant="secondary"
                             size="sm"
+                            disabled={busyActionId === q.id}
                             onClick={async () => {
+                              setBusyActionId(q.id);
                               try {
                                 await api.convertQuotation(q.id);
                                 props.onNotice('Converted quotation to sales invoice.');
                                 await props.onChanged();
                               } catch (err) {
                                 props.onError(err instanceof Error ? err.message : 'Conversion failed');
+                              } finally {
+                                setBusyActionId(null);
                               }
                             }}
                           >
                             <ArrowRightCircle size={13} style={{ color: 'var(--status-success)' }} />
-                            <span>Convert</span>
+                            <span>{busyActionId === q.id ? 'Converting...' : 'Convert'}</span>
                           </Button>
                         )}
                         {q.status !== 'converted' && (
@@ -697,6 +773,10 @@ export function InvoicesView(props: {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [confirmCancel, setConfirmCancel] = useState<InvoiceRecord | null>(null);
   const [busyCancel, setBusyCancel] = useState(false);
+  const [editingInvoice, setEditingInvoice] = useState<{
+    invoice: InvoiceRecord;
+    lines: DraftLine[];
+  } | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -710,14 +790,42 @@ export function InvoicesView(props: {
     });
   }, [props.invoices, search, statusFilter]);
 
+  async function startEditInvoice(id: string) {
+    props.onError('');
+    try {
+      const res = await api.getInvoice(id);
+      setEditingInvoice({
+        invoice: res.invoice,
+        lines: res.items.map((l) => ({
+          item_id: l.item_id || '',
+          item_name: l.item_name_snapshot,
+          unit_code: l.unit_code_snapshot || 'PCS',
+          hsn_sac: l.hsn_sac_snapshot || '',
+          qty: String(l.quantity_milli / 1000),
+          priceRupees: (l.unit_price_paise / 100).toFixed(2),
+          gstPct: String(l.gst_rate_bps / 100)
+        }))
+      });
+      setComposerOpen(true);
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : 'Failed to load invoice for editing');
+    }
+  }
+
   return (
     <div className="space-y-5">
       <PageHeader
         title="Sales Invoices"
-        subtitle="Manage customer billing, track receivable balances, and print GST-compliant A4 invoices."
+        subtitle="Manage customer billing, track receivable balances, edit unpaid invoices, and print GST-compliant A4 invoices."
         actions={
           !composerOpen ? (
-            <Button size="sm" onClick={() => setComposerOpen(true)}>
+            <Button
+              size="sm"
+              onClick={() => {
+                setEditingInvoice(null);
+                setComposerOpen(true);
+              }}
+            >
               <Plus size={15} />
               <span>New Invoice</span>
             </Button>
@@ -727,11 +835,16 @@ export function InvoicesView(props: {
 
       {composerOpen && (
         <DocumentComposer
+          key={editingInvoice?.invoice.id || 'new-inv'}
           kind="invoice"
           customers={props.customers}
           items={props.items}
           gstEnabled={props.gstEnabled}
-          onCancel={() => setComposerOpen(false)}
+          editingInvoice={editingInvoice}
+          onCancel={() => {
+            setEditingInvoice(null);
+            setComposerOpen(false);
+          }}
           onCreated={props.onChanged}
           onError={props.onError}
           onNotice={props.onNotice}
@@ -779,7 +892,13 @@ export function InvoicesView(props: {
             description="Create a new invoice directly or convert an existing quotation."
             action={
               props.invoices.length === 0 ? (
-                <Button size="sm" onClick={() => setComposerOpen(true)}>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditingInvoice(null);
+                    setComposerOpen(true);
+                  }}
+                >
                   <Plus size={14} />
                   <span>Create First Invoice</span>
                 </Button>
@@ -819,6 +938,12 @@ export function InvoicesView(props: {
                           <Printer size={13} />
                           <span>Print A4</span>
                         </Button>
+                        {inv.status === 'unpaid' && inv.amount_paid_paise === 0 && (
+                          <Button type="button" variant="ghost" size="sm" onClick={() => void startEditInvoice(inv.id)}>
+                            <Edit3 size={13} />
+                            <span>Edit</span>
+                          </Button>
+                        )}
                         {inv.status !== 'cancelled' && inv.amount_paid_paise === 0 && (
                           <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmCancel(inv)}>
                             <XCircle size={13} style={{ color: 'var(--status-danger)' }} />
@@ -871,6 +996,8 @@ export function PaymentsView(props: {
 }) {
   const openInvoices = props.invoices.filter((i) => i.status !== 'cancelled' && i.balance_due_paise > 0);
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
   const [invoiceId, setInvoiceId] = useState('');
   const [amountRupees, setAmountRupees] = useState('');
@@ -891,9 +1018,16 @@ export function PaymentsView(props: {
     );
   }, [props.payments, search]);
 
+  function openPaymentModal() {
+    setModalError('');
+    setModalOpen(true);
+  }
+
   async function handleSave(e: FormEvent) {
     e.preventDefault();
     props.onError('');
+    setModalError('');
+    setSaving(true);
     try {
       await api.createPayment({
         invoice_id: invoiceId,
@@ -909,7 +1043,11 @@ export function PaymentsView(props: {
       props.onNotice('Payment recorded.');
       await props.onChanged();
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Failed to record payment');
+      const msg = err instanceof Error ? err.message : 'Failed to record payment';
+      setModalError(msg);
+      props.onError(msg);
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -919,7 +1057,7 @@ export function PaymentsView(props: {
         title="Payments"
         subtitle="Record customer collections against open invoices and inspect payment history."
         actions={
-          <Button size="sm" onClick={() => setModalOpen(true)}>
+          <Button size="sm" onClick={openPaymentModal}>
             <Plus size={15} />
             <span>Record Payment</span>
           </Button>
@@ -953,7 +1091,7 @@ export function PaymentsView(props: {
             description="Record a payment against any unpaid or partial sales invoice."
             action={
               openInvoices.length > 0 ? (
-                <Button size="sm" onClick={() => setModalOpen(true)}>
+                <Button size="sm" onClick={openPaymentModal}>
                   <Plus size={14} />
                   <span>Record First Payment</span>
                 </Button>
@@ -1012,6 +1150,18 @@ export function PaymentsView(props: {
         onClose={() => setModalOpen(false)}
       >
         <form onSubmit={handleSave} className="space-y-3">
+          {modalError && (
+            <div
+              className="rounded-lg border px-3 py-2 text-xs"
+              style={{
+                backgroundColor: 'var(--status-danger-soft)',
+                borderColor: 'var(--status-danger)',
+                color: 'var(--status-danger)'
+              }}
+            >
+              {modalError}
+            </div>
+          )}
           <Select label="Open Invoice *" required value={invoiceId} onChange={(e) => setInvoiceId(e.target.value)}>
             <option value="">Select Open Invoice...</option>
             {openInvoices.map((inv) => (
@@ -1043,7 +1193,7 @@ export function PaymentsView(props: {
             <Button type="button" variant="secondary" onClick={() => setModalOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Save Payment</Button>
+            <Button type="submit" disabled={saving}>{saving ? 'Saving...' : 'Save Payment'}</Button>
           </div>
         </form>
       </Modal>

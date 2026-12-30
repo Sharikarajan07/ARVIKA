@@ -12,7 +12,7 @@
     "build": "npm run --workspace=@arvika/backend build && npm run --workspace=@arvika/frontend build",
     "start": "node backend/dist/server.js",
     "test:compat": "node scripts/compat-test-step2.js",
-    "test": "node --test tests/phase0.test.js tests/phase1.test.js tests/phase1_sqft.test.js tests/branding_theme.test.js",
+    "test": "node --test tests/phase0.test.js tests/phase1.test.js tests/phase1_sqft.test.js tests/branding_theme.test.js tests/phase2_comprehensive.test.js",
     "package:poc": "node scripts/package-poc.js"
   },
   "engines": {

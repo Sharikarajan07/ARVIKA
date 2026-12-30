@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calculator, CheckCircle2, Layers, Package, Plus, Ruler, Trash2 } from 'lucide-react';
 import {
   api,
+  parseRupeesInput,
   type CalculatedMaterialRecord,
   type CalculatedMeasurementRecord,
   type MaterialEstimateInputDto,
@@ -73,7 +74,10 @@ export function SqftCalculator(props: {
   } | null>(null);
   const [calculating, setCalculating] = useState(false);
 
-  async function runBackendCalculation(): Promise<{
+  async function runBackendCalculation(
+    customSections?: MeasurementInputDto[],
+    customMaterials?: MaterialEstimateInputDto[]
+  ): Promise<{
     measurements: CalculatedMeasurementRecord[];
     totalAreaMilliSqft: number;
     materialEstimates: CalculatedMaterialRecord[];
@@ -81,9 +85,11 @@ export function SqftCalculator(props: {
     props.onError('');
     setCalculating(true);
     try {
+      const targetSections = customSections || sections;
+      const targetMaterials = customMaterials || materials;
       const res = await api.calculateSqft({
-        measurements: sections,
-        material_estimates: materials.length > 0 ? materials : undefined
+        measurements: targetSections,
+        material_estimates: targetMaterials.length > 0 ? targetMaterials : undefined
       });
       const out = {
         measurements: res.measurements,
@@ -100,15 +106,34 @@ export function SqftCalculator(props: {
     }
   }
 
-  async function handleGenerateLines() {
-    const calc = await runBackendCalculation();
-    if (!calc) return;
+  useEffect(() => {
+    if (props.initialMeasurements && props.initialMeasurements.length > 0) {
+      void runBackendCalculation(props.initialMeasurements, props.initialMaterials || []);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
+  async function handleGenerateLines() {
     const selected = workItems.filter((w) => w.selected);
     if (selected.length === 0) {
       props.onError('Select at least one epoxy flooring work item to generate quotation lines.');
       return;
     }
+
+    for (const w of selected) {
+      const rawRate = w.rateRupees.trim();
+      if (rawRate) {
+        try {
+          parseRupeesInput(rawRate);
+        } catch {
+          props.onError(`Enter a valid non-negative rate for "${w.label}".`);
+          return;
+        }
+      }
+    }
+
+    const calc = await runBackendCalculation();
+    if (!calc) return;
 
     const totalAreaStr = formatArea(calc.totalAreaMilliSqft);
     const generatedLines: GeneratedWorkLine[] = selected.map((w) => ({
@@ -174,7 +199,7 @@ export function SqftCalculator(props: {
               {preview ? `${formatArea(preview.totalAreaMilliSqft)} sqft` : 'Not calculated yet'}
             </p>
           </div>
-          <Button type="button" variant="secondary" size="sm" disabled={calculating} onClick={runBackendCalculation}>
+          <Button type="button" variant="secondary" size="sm" disabled={calculating} onClick={() => void runBackendCalculation()}>
             <Calculator size={14} />
             <span>{calculating ? 'Calculating...' : 'Calculate Area'}</span>
           </Button>

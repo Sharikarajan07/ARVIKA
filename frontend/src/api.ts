@@ -414,6 +414,11 @@ export const api = {
     request<{ invoice: InvoiceRecord; items: DocLineItem[]; payments: PaymentRecord[] }>(`/api/invoices/${encodeURIComponent(id)}`),
   createInvoice: (payload: Record<string, unknown>) =>
     request<{ invoice: InvoiceRecord; items: DocLineItem[] }>('/api/invoices', { method: 'POST', body: JSON.stringify(payload) }),
+  updateInvoice: (id: string, payload: Record<string, unknown>) =>
+    request<{ invoice: InvoiceRecord; items: DocLineItem[]; payments: PaymentRecord[] }>(
+      `/api/invoices/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) }
+    ),
   cancelInvoice: (id: string) =>
     request<{ invoice: InvoiceRecord }>(`/api/invoices/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
 
@@ -441,6 +446,12 @@ export const api = {
         balance_paise: number;
       };
       invoices: InvoiceRecord[];
+      payments: PaymentRecord[];
+      payment_summary: {
+        payment_count: number;
+        total_collected_paise: number;
+      };
+      outstanding_invoices: InvoiceRecord[];
     }>(`/api/reports/sales?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
 
   // Backup
