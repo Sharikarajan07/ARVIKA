@@ -10,18 +10,36 @@
   body {
     background: #ffffff !important;
     color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .no-print {
     display: none !important;
   }
   .print-only-container {
+    display: block !important;
     position: static !important;
     inset: auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #0f172a !important;
-    padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
-    max-width: 100% !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    backdrop-filter: none !important;
+  }
+  .print-sheet-body {
+    padding: 0 !important;
+  }
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }

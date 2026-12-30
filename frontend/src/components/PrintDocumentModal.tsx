@@ -45,7 +45,7 @@ export function PrintDocumentModal(props: {
         {/* Top Accent Rule */}
         <div className="h-1.5 w-full" style={{ backgroundColor: brandPrimary }} />
 
-        <div className="p-8 space-y-6">
+        <div className="p-8 space-y-6 print-sheet-body">
           <div className="flex items-center justify-between gap-2 no-print pb-2 border-b border-slate-200">
             <span className="text-xs font-medium text-slate-500">A4 Portrait Print Preview · White Paper Preserved</span>
             <div className="flex items-center gap-2">
@@ -70,14 +70,14 @@ export function PrintDocumentModal(props: {
           </div>
 
           {/* Branded A4 Document Header */}
-          <div className="flex justify-between items-start border-b-2 pb-5" style={{ borderColor: brandPrimary }}>
-            <div className="flex items-start gap-4">
+          <div className="flex justify-between items-start gap-6 border-b-2 pb-5 print-avoid-break" style={{ borderColor: brandPrimary }}>
+            <div className="flex items-start gap-4 min-w-0">
               {logoUrl && (
-                <div className="w-36 h-24 rounded-xl border border-slate-200 p-2 flex items-center justify-center bg-white shrink-0">
+                <div className="w-32 h-20 flex items-center justify-center bg-white shrink-0">
                   <img src={logoUrl} alt={bizName} className="w-full h-full object-contain" />
                 </div>
               )}
-              <div>
+              <div className="min-w-0">
                 <h2 className="text-xl font-bold text-slate-900 tracking-tight">{bizName}</h2>
                 {bizAddr && <p className="text-xs text-slate-600 mt-1 max-w-sm leading-relaxed">{bizAddr}</p>}
                 <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1">
@@ -90,7 +90,7 @@ export function PrintDocumentModal(props: {
               </div>
             </div>
 
-            <div className="text-right">
+            <div className="text-right shrink-0">
               <span
                 className="inline-block text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded"
                 style={{ backgroundColor: `${brandPrimary}18`, color: brandDark }}

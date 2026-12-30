@@ -265,7 +265,8 @@ export default function App() {
   const activeBizName = business?.business_name || businessName;
 
   return (
-    <div className="min-h-screen flex">
+    <>
+      <div className="no-print min-h-screen flex">
       <AppSidebar
         activeTab={tab}
         onSelectTab={(next) => {
@@ -420,6 +421,7 @@ export default function App() {
           )}
         </main>
       </div>
+      </div>
 
       {printState && (
         <PrintDocumentModal
@@ -444,6 +446,6 @@ export default function App() {
         onCancel={() => setConfirmShutdown(false)}
         onConfirm={confirmShutdownNow}
       />
-    </div>
+    </>
   );
 }
