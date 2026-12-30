@@ -436,9 +436,9 @@ export default function App() {
 
       <ConfirmDialog
         open={confirmShutdown}
-        title="Exit ARVIKA"
-        description="Shut down the local Node.js backend and cleanly close all SQLite database connections?"
-        confirmLabel="Shut Down Server"
+        title="Close ARVIKA?"
+        description="This will safely save your data and close the ARVIKA application."
+        confirmLabel="Save & Exit"
         danger
         busy={shuttingDown}
         onCancel={() => setConfirmShutdown(false)}
