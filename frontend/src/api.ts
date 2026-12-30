@@ -101,6 +101,7 @@ export interface MeasurementInputDto {
   length_in?: string;
   width_ft: string;
   width_in?: string;
+  quantity?: string;
 }
 
 export interface CalculatedMeasurementRecord {
@@ -111,8 +112,21 @@ export interface CalculatedMeasurementRecord {
   width_milli_in: number;
   length_display: string;
   width_display: string;
+  quantity_milli?: number;
   area_milli_sqft: number;
   sort_order: number;
+}
+
+export interface SqftPricingEstimate {
+  subtotal_paise: number;
+  discount_paise: number;
+  taxable_paise: number;
+  cgst_paise: number;
+  sgst_paise: number;
+  igst_paise: number;
+  total_paise: number;
+  gst_applied: boolean;
+  is_interstate: boolean;
 }
 
 export interface MaterialEstimateInputDto {
@@ -380,11 +394,19 @@ export const api = {
   calculateSqft: (payload: {
     measurements: MeasurementInputDto[];
     material_estimates?: MaterialEstimateInputDto[];
+    pricing?: {
+      rate_per_sqft_paise?: number;
+      discount_paise?: number;
+      apply_gst?: boolean;
+      gst_rate_bps?: number;
+      is_interstate?: boolean;
+    };
   }) =>
     request<{
       measurements: CalculatedMeasurementRecord[];
       total_area_milli_sqft: number;
       material_estimates: CalculatedMaterialRecord[];
+      pricing: SqftPricingEstimate | null;
     }>('/api/quotations/calculate-sqft', { method: 'POST', body: JSON.stringify(payload) }),
   createQuotation: (payload: Record<string, unknown>) =>
     request<{

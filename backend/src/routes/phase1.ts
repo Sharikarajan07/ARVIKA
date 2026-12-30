@@ -572,10 +572,59 @@ export async function handlePhase1Request(params: {
     assertCsrf(req, session);
     const body = await readJsonBody(req);
     const sqft = parseSqftPayload(body);
+
+    let pricing: Record<string, unknown> | null = null;
+    if (body.pricing !== undefined && body.pricing !== null) {
+      if (typeof body.pricing !== 'object' || Array.isArray(body.pricing)) {
+        throw new HttpError(400, 'pricing must be an object');
+      }
+      const p = body.pricing as Record<string, unknown>;
+      const ratePaise = p.rate_per_sqft_paise === undefined ? 0 : reqInt(p.rate_per_sqft_paise, 'rate_per_sqft_paise', 0, 100_000_000_000);
+      const discountPaise = p.discount_paise === undefined ? 0 : reqInt(p.discount_paise, 'discount_paise', 0, 100_000_000_000);
+      const applyGst = Boolean(p.apply_gst);
+      const gstRateBps = p.gst_rate_bps === undefined ? 0 : reqInt(p.gst_rate_bps, 'gst_rate_bps', 0, 2800);
+      const isInterstate = Boolean(p.is_interstate);
+
+      if (sqft.totalAreaMilliSqft > 0) {
+        try {
+          const calc = calculateDocumentTotals({
+            items: [
+              {
+                item_name: 'Measured Area Estimate',
+                unit_code: 'SQFT',
+                quantity_milli: sqft.totalAreaMilliSqft,
+                unit_price_paise: ratePaise,
+                discount_paise: discountPaise,
+                gst_rate_bps: applyGst ? gstRateBps : 0
+              }
+            ],
+            gstEnabled: applyGst,
+            businessGstin: applyGst ? '29STANDALONE1Z5' : null,
+            businessStateCode: '29',
+            customerStateCode: isInterstate ? '33' : '29'
+          });
+          pricing = {
+            subtotal_paise: calc.subtotal_paise,
+            discount_paise: calc.discount_paise,
+            taxable_paise: calc.taxable_paise,
+            cgst_paise: calc.cgst_paise,
+            sgst_paise: calc.sgst_paise,
+            igst_paise: calc.igst_paise,
+            total_paise: calc.total_paise,
+            gst_applied: calc.gst_applied,
+            is_interstate: calc.is_interstate
+          };
+        } catch (err) {
+          throw new HttpError(400, err instanceof Error ? err.message : 'Invalid pricing values');
+        }
+      }
+    }
+
     sendJson(res, 200, {
       measurements: sqft.measurements,
       total_area_milli_sqft: sqft.totalAreaMilliSqft,
-      material_estimates: sqft.materialEstimates
+      material_estimates: sqft.materialEstimates,
+      pricing
     });
     return true;
   }
@@ -686,14 +735,14 @@ export async function handlePhase1Request(params: {
           INSERT INTO quotation_measurements (
             id, quotation_id, business_id, section_name, unit_mode,
             length_milli_in, width_milli_in, length_display, width_display,
-            area_milli_sqft, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            quantity_milli, area_milli_sqft, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         for (const m of sqft.measurements) {
           insMeas.run(
             crypto.randomUUID(), qId, session.businessId, m.section_name, m.unit_mode,
             m.length_milli_in, m.width_milli_in, m.length_display, m.width_display,
-            m.area_milli_sqft, m.sort_order
+            m.quantity_milli, m.area_milli_sqft, m.sort_order
           );
         }
 
@@ -855,14 +904,14 @@ export async function handlePhase1Request(params: {
           INSERT INTO quotation_measurements (
             id, quotation_id, business_id, section_name, unit_mode,
             length_milli_in, width_milli_in, length_display, width_display,
-            area_milli_sqft, sort_order
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            quantity_milli, area_milli_sqft, sort_order
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `);
         for (const m of sqft.measurements) {
           insMeas.run(
             crypto.randomUUID(), id, session.businessId, m.section_name, m.unit_mode,
             m.length_milli_in, m.width_milli_in, m.length_display, m.width_display,
-            m.area_milli_sqft, m.sort_order
+            m.quantity_milli, m.area_milli_sqft, m.sort_order
           );
         }
 

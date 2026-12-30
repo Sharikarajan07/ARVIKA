@@ -9,6 +9,7 @@ import {
   PanelLeftOpen,
   Power,
   Receipt,
+  Ruler,
   Settings,
   Truck,
   Users
@@ -21,6 +22,7 @@ export type NavTab =
   | 'customers'
   | 'suppliers'
   | 'items'
+  | 'sqft'
   | 'quotations'
   | 'invoices'
   | 'payments'
@@ -32,6 +34,7 @@ export const NAV_ITEMS: Array<{ id: NavTab; label: string; group: string; icon: 
   { id: 'customers', label: 'Customers', group: 'Directory & Catalog', icon: Users },
   { id: 'suppliers', label: 'Suppliers', group: 'Directory & Catalog', icon: Truck },
   { id: 'items', label: 'Products & Services', group: 'Directory & Catalog', icon: Package },
+  { id: 'sqft', label: 'Square Feet Calculator', group: 'Tools', icon: Ruler },
   { id: 'quotations', label: 'Quotations', group: 'Billing & Finance', icon: FileText },
   { id: 'invoices', label: 'Sales Invoices', group: 'Billing & Finance', icon: Receipt },
   { id: 'payments', label: 'Payments', group: 'Billing & Finance', icon: CreditCard },
@@ -39,7 +42,7 @@ export const NAV_ITEMS: Array<{ id: NavTab; label: string; group: string; icon: 
   { id: 'settings', label: 'Settings', group: 'System', icon: Settings }
 ];
 
-const GROUPS = ['Overview', 'Directory & Catalog', 'Billing & Finance', 'System'];
+const GROUPS = ['Overview', 'Directory & Catalog', 'Tools', 'Billing & Finance', 'System'];
 
 export function AppSidebar(props: {
   activeTab: NavTab;

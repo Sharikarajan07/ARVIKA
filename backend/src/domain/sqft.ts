@@ -11,6 +11,7 @@ export interface MeasurementInput {
   length_in?: number | string;
   width_ft: number | string;
   width_in?: number | string;
+  quantity?: number | string;
 }
 
 export interface CalculatedMeasurement {
@@ -20,6 +21,7 @@ export interface CalculatedMeasurement {
   width_milli_in: number;
   length_display: string;
   width_display: string;
+  quantity_milli: number;
   area_milli_sqft: number;
   sort_order: number;
 }
@@ -125,10 +127,19 @@ export function calculateMeasurements(sections: MeasurementInput[]): {
     const len = toMilliInches(sec.unit_mode, sec.length_ft, sec.length_in, `${name} length`);
     const wid = toMilliInches(sec.unit_mode, sec.width_ft, sec.width_in, `${name} width`);
 
-    const areaMilliSqft = divRoundHalfUp(
+    const qtyMilli =
+      sec.quantity === undefined || sec.quantity === ''
+        ? 1000n
+        : parseDecimalToMilli(sec.quantity, `${name} quantity`);
+    if (qtyMilli <= 0n) {
+      throw new Error(`${name} quantity must be greater than 0`);
+    }
+
+    const singleAreaMilliSqft = divRoundHalfUp(
       len.milliInches * wid.milliInches * 1000n,
       SQ_MILLI_INCHES_PER_SQFT
     );
+    const areaMilliSqft = divRoundHalfUp(singleAreaMilliSqft * qtyMilli, 1000n);
     if (areaMilliSqft <= 0n) {
       throw new Error(`Calculated area must be greater than 0 for "${name}"`);
     }
@@ -141,6 +152,7 @@ export function calculateMeasurements(sections: MeasurementInput[]): {
       width_milli_in: Number(wid.milliInches),
       length_display: len.display,
       width_display: wid.display,
+      quantity_milli: Number(qtyMilli),
       area_milli_sqft: Number(areaMilliSqft),
       sort_order: idx
     };

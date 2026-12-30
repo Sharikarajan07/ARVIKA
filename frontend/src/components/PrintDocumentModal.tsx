@@ -117,39 +117,48 @@ export function PrintDocumentModal(props: {
           </div>
 
           {/* Area Measurements */}
-          {kind === 'quotation' && measurements.length > 0 && (
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Area Measurements</p>
-              <table className="w-full text-xs border-collapse border border-slate-300">
-                <thead>
-                  <tr className="bg-slate-100 text-slate-700">
-                    <th className="border border-slate-300 p-2 text-left">Section</th>
-                    <th className="border border-slate-300 p-2 text-right">Length</th>
-                    <th className="border border-slate-300 p-2 text-right">Width</th>
-                    <th className="border border-slate-300 p-2 text-right">Area (sqft)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {measurements.map((m, idx) => (
-                    <tr key={m.id || idx}>
-                      <td className="border border-slate-300 p-2">{m.section_name}</td>
-                      <td className="border border-slate-300 p-2 text-right tabular-nums">{m.length_display}</td>
-                      <td className="border border-slate-300 p-2 text-right tabular-nums">{m.width_display}</td>
-                      <td className="border border-slate-300 p-2 text-right font-medium tabular-nums">
-                        {formatArea(m.area_milli_sqft)} sqft
-                      </td>
+          {kind === 'quotation' && measurements.length > 0 && (() => {
+            const hasMultiQty = measurements.some((m) => m.quantity_milli && m.quantity_milli !== 1000);
+            return (
+              <div className="space-y-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">Area Measurements</p>
+                <table className="w-full text-xs border-collapse border border-slate-300">
+                  <thead>
+                    <tr className="bg-slate-100 text-slate-700">
+                      <th className="border border-slate-300 p-2 text-left">Section</th>
+                      <th className="border border-slate-300 p-2 text-right">Length</th>
+                      <th className="border border-slate-300 p-2 text-right">Width</th>
+                      {hasMultiQty && <th className="border border-slate-300 p-2 text-right">Qty</th>}
+                      <th className="border border-slate-300 p-2 text-right">Area (sqft)</th>
                     </tr>
-                  ))}
-                  <tr className="bg-slate-50 font-bold">
-                    <td colSpan={3} className="border border-slate-300 p-2 text-right">
-                      Total Measured Area
-                    </td>
-                    <td className="border border-slate-300 p-2 text-right tabular-nums">{formatArea(totalAreaMilli)} sqft</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody>
+                    {measurements.map((m, idx) => (
+                      <tr key={m.id || idx}>
+                        <td className="border border-slate-300 p-2">{m.section_name}</td>
+                        <td className="border border-slate-300 p-2 text-right tabular-nums">{m.length_display}</td>
+                        <td className="border border-slate-300 p-2 text-right tabular-nums">{m.width_display}</td>
+                        {hasMultiQty && (
+                          <td className="border border-slate-300 p-2 text-right tabular-nums">
+                            {formatArea(m.quantity_milli || 1000)}
+                          </td>
+                        )}
+                        <td className="border border-slate-300 p-2 text-right font-medium tabular-nums">
+                          {formatArea(m.area_milli_sqft)} sqft
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="bg-slate-50 font-bold">
+                      <td colSpan={hasMultiQty ? 4 : 3} className="border border-slate-300 p-2 text-right">
+                        Total Measured Area
+                      </td>
+                      <td className="border border-slate-300 p-2 text-right tabular-nums">{formatArea(totalAreaMilli)} sqft</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
 
           {/* Line Items */}
           <table className="w-full text-xs border-collapse border border-slate-300">

@@ -439,6 +439,16 @@ const MIGRATIONS: Migration[] = [
         ins.run(crypto.randomUUID(), b.id, now);
       }
     }
+  },
+  {
+    version: '005_measurement_quantity',
+    description: 'Add quantity_milli column on quotation_measurements to support Area = Length x Width x Quantity',
+    up: (db) => {
+      const cols = db.prepare('PRAGMA table_info(quotation_measurements)').all() as Array<{ name: string }>;
+      if (!cols.some((c) => c.name === 'quantity_milli')) {
+        db.exec('ALTER TABLE quotation_measurements ADD COLUMN quantity_milli INTEGER NOT NULL DEFAULT 1000');
+      }
+    }
   }
 ];
 

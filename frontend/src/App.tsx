@@ -11,6 +11,7 @@ import {
   type DocLineItem,
   type InvoiceRecord,
   type ItemRecord,
+  type MeasurementInputDto,
   type PaymentRecord,
   type QuotationRecord,
   type SupplierRecord,
@@ -25,6 +26,11 @@ import { DashboardView } from './components/DashboardView';
 import { InvoicesView, PaymentsView, QuotationsView } from './components/DocumentPages';
 import { PrintDocumentModal } from './components/PrintDocumentModal';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
+import {
+  PrintMeasurementSheetModal,
+  StandaloneSqftView,
+  type StandaloneSheetPrintState
+} from './components/StandaloneSqftPage';
 import { AuthPage } from './components/AuthPage';
 import { ConfirmDialog } from './components/ui/Modal';
 import { Card } from './components/ui/Primitives';
@@ -71,6 +77,14 @@ export default function App() {
     payments?: PaymentRecord[];
     measurements?: CalculatedMeasurementRecord[];
     materialEstimates?: CalculatedMaterialRecord[];
+  } | null>(null);
+  const [printSheetState, setPrintSheetState] = useState<StandaloneSheetPrintState | null>(null);
+  const [sqftQuotationDraft, setSqftQuotationDraft] = useState<{
+    measurements: MeasurementInputDto[];
+    totalAreaMilliSqft: number;
+    rateRupees: string;
+    discountRupees: string;
+    gstPct: string;
   } | null>(null);
 
   async function loadAllData() {
@@ -350,12 +364,42 @@ export default function App() {
             />
           )}
 
+          {tab === 'sqft' && (
+            <StandaloneSqftView
+              gstEnabled={gstEnabled}
+              onPrintSheet={(sheet) => setPrintSheetState(sheet)}
+              onError={setError}
+              onNotice={setNotice}
+              onUseInQuotation={async ({ measurements, rateRupees, discountRupees, gstPct }) => {
+                setError('');
+                try {
+                  const res = await api.calculateSqft({ measurements });
+                  setSqftQuotationDraft({
+                    measurements,
+                    totalAreaMilliSqft: res.total_area_milli_sqft,
+                    rateRupees,
+                    discountRupees,
+                    gstPct
+                  });
+                  setTab('quotations');
+                  setNotice(
+                    `Transferred ${measurements.length} room(s) from Square Feet Calculator to a new quotation.`
+                  );
+                } catch (err) {
+                  setError(err instanceof Error ? err.message : 'Unable to transfer measurements');
+                }
+              }}
+            />
+          )}
+
           {tab === 'quotations' && (
             <QuotationsView
               quotations={quotations}
               customers={customers}
               items={items}
               gstEnabled={gstEnabled}
+              initialSqftDraft={sqftQuotationDraft}
+              onClearSqftDraft={() => setSqftQuotationDraft(null)}
               onChanged={loadAllData}
               onPrint={async (id) => {
                 try {
@@ -441,6 +485,14 @@ export default function App() {
           materialEstimates={printState.materialEstimates}
           business={business}
           onClose={() => setPrintState(null)}
+        />
+      )}
+
+      {printSheetState && (
+        <PrintMeasurementSheetModal
+          sheet={printSheetState}
+          business={business}
+          onClose={() => setPrintSheetState(null)}
         />
       )}
 

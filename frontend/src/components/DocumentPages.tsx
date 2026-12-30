@@ -64,7 +64,8 @@ function measurementRecordToInput(m: CalculatedMeasurementRecord): MeasurementIn
       length_ft: String(lFt),
       length_in: String(lIn),
       width_ft: String(wFt),
-      width_in: String(wIn)
+      width_in: String(wIn),
+      quantity: formatArea(m.quantity_milli || 1000)
     };
   }
   return {
@@ -73,7 +74,8 @@ function measurementRecordToInput(m: CalculatedMeasurementRecord): MeasurementIn
     length_ft: String(Number((m.length_milli_in / 12000).toFixed(3))),
     length_in: '0',
     width_ft: String(Number((m.width_milli_in / 12000).toFixed(3))),
-    width_in: '0'
+    width_in: '0',
+    quantity: formatArea(m.quantity_milli || 1000)
   };
 }
 
@@ -110,12 +112,19 @@ function DocumentComposer(props: {
     invoice: InvoiceRecord;
     lines: DraftLine[];
   } | null;
+  prefillSqft?: {
+    measurements: MeasurementInputDto[];
+    totalAreaMilliSqft: number;
+    rateRupees: string;
+    discountRupees: string;
+    gstPct: string;
+  } | null;
   onCancel?: () => void;
   onCreated: () => Promise<void>;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }) {
-  const { kind, customers, items, gstEnabled, editingQuotation, editingInvoice, onCancel, onCreated, onError, onNotice } = props;
+  const { kind, customers, items, gstEnabled, editingQuotation, editingInvoice, prefillSqft, onCancel, onCreated, onError, onNotice } = props;
   const initialCustId =
     kind === 'quotation'
       ? editingQuotation?.quotation.customer_id || ''
@@ -130,13 +139,26 @@ function DocumentComposer(props: {
     kind === 'quotation'
       ? editingQuotation
         ? (editingQuotation.quotation.discount_paise / 100).toFixed(2)
-        : '0'
+        : prefillSqft?.discountRupees || '0'
       : editingInvoice
         ? (editingInvoice.invoice.discount_paise / 100).toFixed(2)
         : '0';
   const initialLines =
     kind === 'quotation'
-      ? editingQuotation?.lines || [emptyLine()]
+      ? editingQuotation?.lines ||
+        (prefillSqft && prefillSqft.rateRupees
+          ? [
+              {
+                item_id: '',
+                item_name: 'Flooring & Epoxy Work (Measured Area)',
+                unit_code: 'SQFT',
+                hsn_sac: '',
+                qty: formatArea(prefillSqft.totalAreaMilliSqft),
+                priceRupees: prefillSqft.rateRupees,
+                gstPct: gstEnabled ? prefillSqft.gstPct : '0'
+              }
+            ]
+          : [emptyLine()])
       : editingInvoice?.lines || [emptyLine()];
 
   const [customerId, setCustomerId] = useState(initialCustId);
@@ -144,10 +166,14 @@ function DocumentComposer(props: {
   const [notes, setNotes] = useState(initialNotes);
   const [discountRupees, setDiscountRupees] = useState(initialDiscount);
   const [lines, setLines] = useState<DraftLine[]>(initialLines);
-  const [showCalc, setShowCalc] = useState(false);
-  const [measurements, setMeasurements] = useState<MeasurementInputDto[]>(editingQuotation?.measurements || []);
+  const [showCalc, setShowCalc] = useState(Boolean(prefillSqft && kind === 'quotation' && !editingQuotation));
+  const [measurements, setMeasurements] = useState<MeasurementInputDto[]>(
+    editingQuotation?.measurements || prefillSqft?.measurements || []
+  );
   const [materials, setMaterials] = useState<MaterialEstimateInputDto[]>(editingQuotation?.materials || []);
-  const [totalAreaMilliSqft, setTotalAreaMilliSqft] = useState<number>(editingQuotation?.totalAreaMilliSqft || 0);
+  const [totalAreaMilliSqft, setTotalAreaMilliSqft] = useState<number>(
+    editingQuotation?.totalAreaMilliSqft || prefillSqft?.totalAreaMilliSqft || 0
+  );
   const [submitting, setSubmitting] = useState(false);
 
   function pickItem(idx: number, id: string) {
@@ -467,12 +493,20 @@ export function QuotationsView(props: {
   customers: CustomerRecord[];
   items: ItemRecord[];
   gstEnabled: boolean;
+  initialSqftDraft?: {
+    measurements: MeasurementInputDto[];
+    totalAreaMilliSqft: number;
+    rateRupees: string;
+    discountRupees: string;
+    gstPct: string;
+  } | null;
+  onClearSqftDraft?: () => void;
   onChanged: () => Promise<void>;
   onPrint: (id: string) => Promise<void>;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }) {
-  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerOpen, setComposerOpen] = useState(Boolean(props.initialSqftDraft));
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [confirmDelete, setConfirmDelete] = useState<QuotationRecord | null>(null);
@@ -566,17 +600,22 @@ export function QuotationsView(props: {
 
       {composerOpen && (
         <DocumentComposer
-          key={editing?.quotation.id || 'new-qtn'}
+          key={editing?.quotation.id || (props.initialSqftDraft ? 'prefill-qtn' : 'new-qtn')}
           kind="quotation"
           customers={props.customers}
           items={props.items}
           gstEnabled={props.gstEnabled}
           editingQuotation={editing}
+          prefillSqft={!editing ? props.initialSqftDraft : null}
           onCancel={() => {
             setEditing(null);
             setComposerOpen(false);
+            props.onClearSqftDraft?.();
           }}
-          onCreated={props.onChanged}
+          onCreated={async () => {
+            props.onClearSqftDraft?.();
+            await props.onChanged();
+          }}
           onError={props.onError}
           onNotice={props.onNotice}
         />

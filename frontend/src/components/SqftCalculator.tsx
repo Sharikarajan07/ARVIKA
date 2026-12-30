@@ -62,8 +62,8 @@ export function SqftCalculator(props: {
 }) {
   const [sections, setSections] = useState<MeasurementInputDto[]>(
     props.initialMeasurements && props.initialMeasurements.length > 0
-      ? props.initialMeasurements
-      : [{ section_name: 'Hall', unit_mode: 'decimal_ft', length_ft: '', length_in: '0', width_ft: '', width_in: '0' }]
+      ? props.initialMeasurements.map((m) => ({ ...m, quantity: m.quantity || '1' }))
+      : [{ section_name: 'Hall', unit_mode: 'decimal_ft', length_ft: '', length_in: '0', width_ft: '', width_in: '0', quantity: '1' }]
   );
   const [workItems, setWorkItems] = useState<WorkTemplate[]>(DEFAULT_WORK_ITEMS);
   const [materials, setMaterials] = useState<MaterialEstimateInputDto[]>(props.initialMaterials || []);
@@ -225,7 +225,7 @@ export function SqftCalculator(props: {
             onClick={() =>
               setSections((p) => [
                 ...p,
-                { section_name: '', unit_mode: 'decimal_ft', length_ft: '', length_in: '0', width_ft: '', width_in: '0' }
+                { section_name: '', unit_mode: 'decimal_ft', length_ft: '', length_in: '0', width_ft: '', width_in: '0', quantity: '1' }
               ])
             }
           >
@@ -241,7 +241,7 @@ export function SqftCalculator(props: {
               className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl border"
               style={{ backgroundColor: 'var(--surface-muted)', borderColor: 'var(--border-color)' }}
             >
-              <div className="md:col-span-3">
+              <div className="md:col-span-2">
                 <input
                   placeholder="Section name (e.g. Hall)"
                   value={s.section_name}
@@ -315,6 +315,16 @@ export function SqftCalculator(props: {
                   </div>
                 </>
               )}
+
+              <div className="md:col-span-1">
+                <input
+                  placeholder="Qty"
+                  title="Room quantity"
+                  value={s.quantity ?? '1'}
+                  onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))}
+                  className="themed-input w-full rounded-lg px-2 py-1.5 text-xs tabular-nums text-center"
+                />
+              </div>
 
               <div className="md:col-span-2 text-xs text-right font-semibold tabular-nums">
                 {preview?.measurements[idx] ? (
