@@ -21,9 +21,10 @@ import {
   type SqftPricingEstimate
 } from '../api';
 import { useTheme } from '../contexts/ThemeContext';
+import { csvCell, getLocalDateString } from '../utils/formatters';
 import { formatArea } from './SqftCalculator';
 import { ConfirmDialog } from './ui/Modal';
-import { Badge, Button, Card, Input, PageHeader, Select } from './ui/Primitives';
+import { Alert, Button, Card, Input, PageHeader, Select } from './ui/Primitives';
 
 export interface StandaloneSheetPrintState {
   measurements: CalculatedMeasurementRecord[];
@@ -36,6 +37,8 @@ export interface StandaloneSheetPrintState {
   pricing: SqftPricingEstimate | null;
 }
 
+const MAX_DIMENSION_FEET = 1_000_000;
+
 const createBlankRow = (name = ''): MeasurementInputDto => ({
   section_name: name,
   unit_mode: 'decimal_ft',
@@ -46,17 +49,31 @@ const createBlankRow = (name = ''): MeasurementInputDto => ({
   quantity: '1'
 });
 
-function csvCell(val: string | number | null | undefined): string {
-  const s = String(val ?? '');
-  return `"${s.replace(/"/g, '""')}"`;
-}
-
 function isRowReady(r: MeasurementInputDto): boolean {
   if (!r.section_name.trim()) return false;
   if (!r.length_ft.trim() || !r.width_ft.trim()) return false;
   const qty = (r.quantity ?? '1').trim();
   if (!qty) return false;
   return true;
+}
+
+function validateDimensionBounds(rows: MeasurementInputDto[]): string | null {
+  for (const r of rows) {
+    const l = Number(r.length_ft);
+    const w = Number(r.width_ft);
+    const q = Number(r.quantity ?? '1');
+    if (
+      !Number.isFinite(l) ||
+      !Number.isFinite(w) ||
+      !Number.isFinite(q) ||
+      l > MAX_DIMENSION_FEET ||
+      w > MAX_DIMENSION_FEET ||
+      q > MAX_DIMENSION_FEET
+    ) {
+      return `Dimensions and quantity for "${r.section_name || 'Room'}" must not exceed ${MAX_DIMENSION_FEET.toLocaleString('en-IN')}.`;
+    }
+  }
+  return null;
 }
 
 export function PrintMeasurementSheetModal(props: {
@@ -68,7 +85,6 @@ export function PrintMeasurementSheetModal(props: {
   const { getLogoUrl, activeTokens } = useTheme();
   const logoUrl = getLogoUrl();
   const brandPrimary = activeTokens['--brand-primary'];
-  const brandDark = activeTokens['--brand-dark'];
   const bizName = business?.business_name || 'ARVIKA Resin & Design';
   const bizAddr = [
     business?.address_line1,
@@ -80,9 +96,27 @@ export function PrintMeasurementSheetModal(props: {
     .filter(Boolean)
     .join(', ');
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-start justify-center overflow-y-auto p-6 print-only-container">
-      <div className="bg-white text-slate-900 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden print-only-container">
+    <div
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-start justify-center overflow-y-auto p-6 print-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Measurement sheet print preview"
+        className="bg-white text-slate-900 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden print-only-container"
+      >
         <div className="h-1.5 w-full" style={{ backgroundColor: brandPrimary }} />
         <div className="p-8 space-y-6 print-sheet-body">
           <div className="flex items-center justify-between gap-2 no-print pb-2 border-b border-slate-200">
@@ -93,8 +127,7 @@ export function PrintMeasurementSheetModal(props: {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg text-white cursor-pointer"
-                style={{ backgroundColor: brandDark }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg text-white bg-slate-900 hover:bg-slate-800 cursor-pointer"
               >
                 <Printer size={15} />
                 <span>Print Sheet</span>
@@ -102,6 +135,7 @@ export function PrintMeasurementSheetModal(props: {
               <button
                 type="button"
                 onClick={onClose}
+                aria-label="Close measurement sheet preview"
                 className="inline-flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X size={15} />
@@ -125,13 +159,13 @@ export function PrintMeasurementSheetModal(props: {
             </div>
             <div className="text-right shrink-0">
               <span
-                className="inline-block text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded"
-                style={{ backgroundColor: `${brandPrimary}22`, color: brandDark }}
+                className="inline-block text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded bg-slate-100 text-slate-900 border"
+                style={{ borderColor: brandPrimary }}
               >
                 Measurement Sheet
               </span>
               <p className="text-xs text-slate-600 tabular-nums mt-2">
-                Date: {new Date().toISOString().slice(0, 10)}
+                Date: {getLocalDateString()}
               </p>
               <p className="text-xs font-semibold text-slate-800 mt-1">
                 {sheet.measurements.length} Section(s)
@@ -177,7 +211,7 @@ export function PrintMeasurementSheetModal(props: {
           </table>
 
           {sheet.pricing && sheet.pricing.subtotal_paise > 0 && (
-            <div className="flex justify-end">
+            <div className="flex justify-end print-avoid-break">
               <div className="w-80 text-xs space-y-1.5 border border-slate-200 rounded-xl p-4 bg-slate-50">
                 <div className="flex justify-between tabular-nums">
                   <span className="text-slate-600">Rate per Sqft</span>
@@ -188,10 +222,16 @@ export function PrintMeasurementSheetModal(props: {
                   <span className="font-medium">{formatINR(sheet.pricing.subtotal_paise)}</span>
                 </div>
                 {sheet.pricing.discount_paise > 0 && (
-                  <div className="flex justify-between tabular-nums">
-                    <span className="text-slate-600">Discount</span>
-                    <span>-{formatINR(sheet.pricing.discount_paise)}</span>
-                  </div>
+                  <>
+                    <div className="flex justify-between tabular-nums">
+                      <span className="text-slate-600">Discount</span>
+                      <span>-{formatINR(sheet.pricing.discount_paise)}</span>
+                    </div>
+                    <div className="flex justify-between tabular-nums border-t border-slate-200 pt-1">
+                      <span className="text-slate-700 font-medium">Taxable Amount</span>
+                      <span className="font-semibold text-slate-900">{formatINR(sheet.pricing.taxable_paise)}</span>
+                    </div>
+                  </>
                 )}
                 {sheet.pricing.gst_applied && sheet.pricing.cgst_paise > 0 && (
                   <div className="flex justify-between tabular-nums">
@@ -211,10 +251,7 @@ export function PrintMeasurementSheetModal(props: {
                     <span>{formatINR(sheet.pricing.igst_paise)}</span>
                   </div>
                 )}
-                <div
-                  className="flex justify-between text-sm font-bold border-t border-slate-300 pt-2 tabular-nums"
-                  style={{ color: brandDark }}
-                >
+                <div className="flex justify-between text-sm font-bold border-t border-slate-300 pt-2 tabular-nums text-slate-900">
                   <span>Total Estimated Amount</span>
                   <span>{formatINR(sheet.pricing.total_paise)}</span>
                 </div>
@@ -255,6 +292,7 @@ export function StandaloneSqftView(props: {
   const [calcError, setCalcError] = useState('');
   const [result, setResult] = useState<{
     measurements: CalculatedMeasurementRecord[];
+    byRowIndex: Record<number, CalculatedMeasurementRecord>;
     totalAreaMilliSqft: number;
     pricing: SqftPricingEstimate | null;
   } | null>(null);
@@ -266,7 +304,22 @@ export function StandaloneSqftView(props: {
       props.onError('');
       setCalcError('');
 
-      if (silentIfIncomplete && rows.some((r) => !isRowReady(r))) {
+      const readyEntries = rows
+        .map((row, idx) => ({ row, idx }))
+        .filter((entry) => isRowReady(entry.row));
+
+      const targetEntries = silentIfIncomplete
+        ? readyEntries
+        : rows.map((row, idx) => ({ row, idx }));
+
+      if (silentIfIncomplete && readyEntries.length === 0) {
+        setResult(null);
+        return null;
+      }
+
+      const boundsErr = validateDimensionBounds(targetEntries.map((e) => e.row));
+      if (boundsErr) {
+        setCalcError(boundsErr);
         return null;
       }
 
@@ -290,7 +343,7 @@ export function StandaloneSqftView(props: {
       setCalculating(true);
       try {
         const res = await api.calculateSqft({
-          measurements: rows,
+          measurements: targetEntries.map((e) => e.row),
           pricing:
             ratePaise > 0 || discountPaise > 0
               ? {
@@ -302,8 +355,17 @@ export function StandaloneSqftView(props: {
                 }
               : undefined
         });
+
+        const byRowIndex: Record<number, CalculatedMeasurementRecord> = {};
+        targetEntries.forEach((entry, calcIdx) => {
+          if (res.measurements[calcIdx]) {
+            byRowIndex[entry.idx] = res.measurements[calcIdx];
+          }
+        });
+
         const next = {
           measurements: res.measurements,
+          byRowIndex,
           totalAreaMilliSqft: res.total_area_milli_sqft,
           pricing: res.pricing
         };
@@ -321,10 +383,10 @@ export function StandaloneSqftView(props: {
     [applyGst, discountRupees, gstPct, isInterstate, props, rateRupees, rows]
   );
 
-  // Automatic debounced calculation whenever all entered rows have values
+  // Automatic debounced calculation over ready rows (adding a blank row preserves existing Grand Total)
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (rows.every(isRowReady)) {
+      if (rows.some(isRowReady)) {
         void runCalculation(true);
       } else {
         setResult(null);
@@ -399,7 +461,7 @@ export function StandaloneSqftView(props: {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `arvika-sqft-measurement-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `arvika-sqft-measurement-${getLocalDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
     props.onNotice('Measurement sheet exported to CSV.');
@@ -421,10 +483,12 @@ export function StandaloneSqftView(props: {
   }
 
   async function handleUseInQuotation() {
-    const computed = result || (await runCalculation(false));
+    const readyRows = rows.filter(isRowReady);
+    const targetRows = readyRows.length > 0 ? readyRows : rows;
+    const computed = await runCalculation(readyRows.length > 0);
     if (!computed) return;
     props.onUseInQuotation({
-      measurements: rows.map((r) => ({ ...r })),
+      measurements: targetRows.map((r) => ({ ...r })),
       rateRupees: rateRupees.trim(),
       discountRupees: discountRupees.trim(),
       gstPct: applyGst ? gstPct : '0'
@@ -462,7 +526,7 @@ export function StandaloneSqftView(props: {
 
       {/* Prominent Grand Total Banner */}
       <div
-        className="rounded-2xl border p-5 flex flex-wrap items-center justify-between gap-4"
+        className="rounded-2xl border p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4"
         style={{
           backgroundColor: 'var(--sidebar-background)',
           color: 'var(--sidebar-text)',
@@ -477,13 +541,22 @@ export function StandaloneSqftView(props: {
             <Ruler size={22} strokeWidth={2} />
           </div>
           <div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <p className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--brand-champagne)' }}>
                 Grand Total Measured Area
               </p>
-              <Badge tone="secondary">Standalone Workspace</Badge>
+              <span
+                className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold uppercase border"
+                style={{
+                  backgroundColor: 'var(--banner-pill-bg)',
+                  color: 'var(--banner-pill-text)',
+                  borderColor: 'var(--banner-pill-border)'
+                }}
+              >
+                Standalone Workspace
+              </span>
             </div>
-            <p className="text-3xl font-bold tracking-tight tabular-nums mt-0.5" style={{ color: 'var(--brand-primary)' }}>
+            <p className="text-2xl sm:text-3xl font-bold tracking-tight tabular-nums mt-0.5" style={{ color: 'var(--brand-champagne)' }}>
               {totalAreaText}
             </p>
             <p className="text-[11px] mt-0.5" style={{ color: 'var(--sidebar-muted)' }}>
@@ -494,7 +567,7 @@ export function StandaloneSqftView(props: {
 
         <div className="flex flex-wrap items-center gap-3">
           {result?.pricing && (
-            <div className="text-right pr-3 border-r border-white/15">
+            <div className="text-right pr-3 border-r" style={{ borderColor: 'var(--sidebar-border)' }}>
               <p className="text-[11px] uppercase tracking-wider" style={{ color: 'var(--sidebar-muted)' }}>
                 Estimated Total
               </p>
@@ -510,22 +583,11 @@ export function StandaloneSqftView(props: {
         </div>
       </div>
 
-      {calcError && (
-        <div
-          className="rounded-xl border px-4 py-2.5 text-sm"
-          style={{
-            backgroundColor: 'var(--status-danger-soft)',
-            borderColor: 'var(--status-danger)',
-            color: 'var(--status-danger)'
-          }}
-        >
-          {calcError}
-        </div>
-      )}
+      {calcError && <Alert tone="danger">{calcError}</Alert>}
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      <div className="grid grid-cols-1 2xl:grid-cols-12 gap-5 items-start">
         {/* Measurement Entry Table */}
-        <Card className="xl:col-span-8 space-y-4">
+        <Card className="2xl:col-span-8 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
             <div>
               <h3 className="text-base font-bold">Room &amp; Section Measurements</h3>
@@ -571,7 +633,7 @@ export function StandaloneSqftView(props: {
               </thead>
               <tbody>
                 {rows.map((r, idx) => {
-                  const rowCalc = result?.measurements[idx];
+                  const rowCalc = result?.byRowIndex[idx];
                   return (
                     <tr key={idx} className="themed-row border-b" style={{ borderColor: 'var(--border-color)' }}>
                       <td className="py-2.5 px-2.5 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>
@@ -579,6 +641,7 @@ export function StandaloneSqftView(props: {
                       </td>
                       <td className="py-2.5 px-2.5">
                         <input
+                          aria-label={`Row ${idx + 1} room or description`}
                           placeholder="Room / section name"
                           value={r.section_name}
                           onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, section_name: e.target.value } : x)))}
@@ -587,6 +650,7 @@ export function StandaloneSqftView(props: {
                       </td>
                       <td className="py-2.5 px-2.5">
                         <select
+                          aria-label={`Row ${idx + 1} unit mode`}
                           value={r.unit_mode}
                           onChange={(e) =>
                             setRows((p) =>
@@ -605,6 +669,7 @@ export function StandaloneSqftView(props: {
                         <>
                           <td className="py-2.5 px-2.5">
                             <input
+                              aria-label={`Row ${idx + 1} length in feet`}
                               placeholder="Length ft"
                               value={r.length_ft}
                               onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
@@ -613,6 +678,7 @@ export function StandaloneSqftView(props: {
                           </td>
                           <td className="py-2.5 px-2.5">
                             <input
+                              aria-label={`Row ${idx + 1} width in feet`}
                               placeholder="Width ft"
                               value={r.width_ft}
                               onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
@@ -625,12 +691,14 @@ export function StandaloneSqftView(props: {
                           <td className="py-2.5 px-2.5">
                             <div className="flex gap-1">
                               <input
+                                aria-label={`Row ${idx + 1} length feet`}
                                 placeholder="ft"
                                 value={r.length_ft}
                                 onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
                                 className="themed-input w-1/2 rounded-lg px-1.5 py-1.5 text-xs tabular-nums"
                               />
                               <input
+                                aria-label={`Row ${idx + 1} length inches`}
                                 placeholder="in"
                                 value={r.length_in || ''}
                                 onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, length_in: e.target.value } : x)))}
@@ -641,12 +709,14 @@ export function StandaloneSqftView(props: {
                           <td className="py-2.5 px-2.5">
                             <div className="flex gap-1">
                               <input
+                                aria-label={`Row ${idx + 1} width feet`}
                                 placeholder="ft"
                                 value={r.width_ft}
                                 onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
                                 className="themed-input w-1/2 rounded-lg px-1.5 py-1.5 text-xs tabular-nums"
                               />
                               <input
+                                aria-label={`Row ${idx + 1} width inches`}
                                 placeholder="in"
                                 value={r.width_in || ''}
                                 onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, width_in: e.target.value } : x)))}
@@ -658,6 +728,7 @@ export function StandaloneSqftView(props: {
                       )}
                       <td className="py-2.5 px-2.5">
                         <input
+                          aria-label={`Row ${idx + 1} quantity`}
                           placeholder="1"
                           value={r.quantity ?? '1'}
                           onChange={(e) => setRows((p) => p.map((x, i) => (i === idx ? { ...x, quantity: e.target.value } : x)))}
@@ -678,6 +749,7 @@ export function StandaloneSqftView(props: {
                           type="button"
                           disabled={rows.length === 1}
                           onClick={() => setRows((p) => p.filter((_, i) => i !== idx))}
+                          aria-label={`Remove room row ${idx + 1}`}
                           className="p-1.5 rounded-lg disabled:opacity-30 cursor-pointer"
                           style={{ color: 'var(--status-danger)' }}
                           title="Remove room row"
@@ -694,7 +766,7 @@ export function StandaloneSqftView(props: {
         </Card>
 
         {/* Optional Cost & Summary Sidebar Card */}
-        <Card className="xl:col-span-4 space-y-4">
+        <Card className="2xl:col-span-4 space-y-4">
           <div className="pb-3 border-b" style={{ borderColor: 'var(--border-color)' }}>
             <h3 className="text-base font-bold">Cost &amp; Tax Estimator</h3>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
@@ -763,10 +835,16 @@ export function StandaloneSqftView(props: {
               </span>
             </div>
             {result?.pricing && result.pricing.discount_paise > 0 && (
-              <div className="flex justify-between tabular-nums">
-                <span style={{ color: 'var(--text-secondary)' }}>Discount</span>
-                <span>-{formatINR(result.pricing.discount_paise)}</span>
-              </div>
+              <>
+                <div className="flex justify-between tabular-nums">
+                  <span style={{ color: 'var(--text-secondary)' }}>Discount</span>
+                  <span>-{formatINR(result.pricing.discount_paise)}</span>
+                </div>
+                <div className="flex justify-between tabular-nums">
+                  <span style={{ color: 'var(--text-secondary)' }}>Taxable Amount</span>
+                  <span className="font-medium">{formatINR(result.pricing.taxable_paise)}</span>
+                </div>
+              </>
             )}
             {result?.pricing?.gst_applied && result.pricing.cgst_paise > 0 && (
               <>

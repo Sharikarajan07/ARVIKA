@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Package, Pencil, Plus, Search, Trash2, Truck, Users } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Package, Pencil, Plus, Search, Trash2, Truck, Users, X } from 'lucide-react';
 import {
   api,
   formatINR,
@@ -11,7 +11,7 @@ import {
   type UnitRecord
 } from '../api';
 import { ConfirmDialog, Modal } from './ui/Modal';
-import { Badge, Button, Card, EmptyState, Input, PageHeader, Select } from './ui/Primitives';
+import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader, Select } from './ui/Primitives';
 
 export function CustomersView(props: {
   customers: CustomerRecord[];
@@ -24,7 +24,9 @@ export function CustomersView(props: {
   const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<CustomerRecord | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
+  const didMountRef = useRef(false);
 
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
@@ -32,6 +34,18 @@ export function CustomersView(props: {
   const [address, setAddress] = useState('');
   const [gstin, setGstin] = useState('');
   const [stateCode, setStateCode] = useState('');
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    const timer = setTimeout(() => {
+      void props.onReload(search);
+    }, 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
 
   function openCreate() {
     setEditId(null);
@@ -83,7 +97,6 @@ export function CustomersView(props: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save customer';
       setModalError(msg);
-      props.onError(msg);
     } finally {
       setSaving(false);
     }
@@ -91,6 +104,7 @@ export function CustomersView(props: {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    setDeleteError('');
     setSaving(true);
     try {
       await api.deleteCustomer(deleteTarget.id);
@@ -98,7 +112,7 @@ export function CustomersView(props: {
       setDeleteTarget(null);
       await props.onReload(search);
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Delete failed');
+      setDeleteError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setSaving(false);
     }
@@ -119,41 +133,53 @@ export function CustomersView(props: {
 
       <Card padding="p-0" className="overflow-hidden">
         <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              await props.onReload(search);
-            }}
-            className="flex gap-2 w-full sm:w-auto"
-          >
-            <div className="w-full sm:w-72">
-              <Input
-                placeholder="Search by name, phone, or email..."
-                value={search}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setSearch(val);
-                  if (!val.trim()) void props.onReload('');
-                }}
-              />
-            </div>
-            <Button type="submit" variant="secondary" size="sm">
-              <Search size={14} />
-              <span>Search</span>
-            </Button>
-          </form>
+          <div className="relative w-full sm:w-80">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              aria-label="Search customers by name, phone, or email"
+              placeholder="Search by name, phone, or email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="themed-input w-full rounded-lg pl-9 pr-8 py-2 text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear customer search"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:opacity-75 cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
         </div>
 
         {props.customers.length === 0 ? (
           <EmptyState
             icon={<Users size={18} />}
             title="No customers found"
-            description="Add your first customer to link quotations, invoices, and payments."
+            description={
+              search.trim()
+                ? 'No customers match your search filter.'
+                : 'Add your first customer to link quotations, invoices, and payments.'
+            }
             action={
-              <Button size="sm" onClick={openCreate}>
-                <Plus size={14} />
-                <span>Add Customer</span>
-              </Button>
+              search.trim() ? (
+                <Button size="sm" variant="secondary" onClick={() => setSearch('')}>
+                  Clear Search
+                </Button>
+              ) : (
+                <Button size="sm" onClick={openCreate}>
+                  <Plus size={14} />
+                  <span>Add Customer</span>
+                </Button>
+              )
             }
           />
         ) : (
@@ -171,14 +197,24 @@ export function CustomersView(props: {
               <tbody>
                 {props.customers.map((c) => (
                   <tr key={c.id} className="themed-row border-b transition-colors" style={{ borderColor: 'var(--border-color)' }}>
-                    <td className="py-3 px-4 font-medium">{c.customer_name}</td>
-                    <td className="py-3 px-4 text-xs" style={{ color: 'var(--text-secondary)' }}>{c.phone || '—'}</td>
+                    <td className="py-3 px-4">
+                      <p className="font-medium">{c.customer_name}</p>
+                      {(c.gstin || c.state_code) && (
+                        <p className="text-[11px] font-mono mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                          {c.gstin ? `GSTIN: ${c.gstin}` : ''}
+                          {c.gstin && c.state_code ? ' · ' : ''}
+                          {c.state_code ? `State: ${c.state_code}` : ''}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>{c.phone || '—'}</td>
                     <td className="py-3 px-4 text-xs" style={{ color: 'var(--text-secondary)' }}>{c.email || '—'}</td>
                     <td className="py-3 px-4 text-xs max-w-xs truncate" style={{ color: 'var(--text-secondary)' }}>{c.address || '—'}</td>
                     <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => openEdit(c)}
+                        aria-label={`Edit customer ${c.customer_name}`}
                         className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
                         style={{ color: 'var(--brand-primary-text)' }}
                       >
@@ -187,7 +223,11 @@ export function CustomersView(props: {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setDeleteTarget(c)}
+                        onClick={() => {
+                          setDeleteError('');
+                          setDeleteTarget(c);
+                        }}
+                        aria-label={`Delete customer ${c.customer_name}`}
                         className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
                         style={{ color: 'var(--status-danger)' }}
                       >
@@ -210,18 +250,7 @@ export function CustomersView(props: {
         onClose={() => setModalOpen(false)}
       >
         <form onSubmit={handleSave} className="space-y-4">
-          {modalError && (
-            <div
-              className="rounded-lg border px-3 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--status-danger-soft)',
-                borderColor: 'var(--status-danger)',
-                color: 'var(--status-danger)'
-              }}
-            >
-              {modalError}
-            </div>
-          )}
+          {modalError && <Alert tone="danger">{modalError}</Alert>}
           <Input required label="Customer Name *" placeholder="Full name or company" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Phone" placeholder="Phone number" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -246,7 +275,11 @@ export function CustomersView(props: {
         confirmLabel="Delete Customer"
         danger
         busy={saving}
-        onCancel={() => setDeleteTarget(null)}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteError('');
+          setDeleteTarget(null);
+        }}
         onConfirm={confirmDelete}
       />
     </div>
@@ -264,6 +297,7 @@ export function SuppliersView(props: {
   const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<SupplierRecord | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
@@ -273,6 +307,7 @@ export function SuppliersView(props: {
   const [address, setAddress] = useState('');
   const [gstin, setGstin] = useState('');
   const [stateCode, setStateCode] = useState('');
+  const [notes, setNotes] = useState('');
 
   const filtered = suppliers.filter((s) => {
     const q = search.trim().toLowerCase();
@@ -292,6 +327,7 @@ export function SuppliersView(props: {
     setAddress('');
     setGstin('');
     setStateCode('');
+    setNotes('');
     setModalError('');
     setModalOpen(true);
   }
@@ -304,6 +340,7 @@ export function SuppliersView(props: {
     setAddress(s.address || '');
     setGstin(s.gstin || '');
     setStateCode(s.state_code || '');
+    setNotes(s.notes || '');
     setModalError('');
     setModalOpen(true);
   }
@@ -314,7 +351,15 @@ export function SuppliersView(props: {
     setModalError('');
     setSaving(true);
     try {
-      const payload = { supplier_name: name, phone, email, address, gstin, state_code: stateCode };
+      const payload = {
+        supplier_name: name,
+        phone,
+        email,
+        address,
+        gstin,
+        state_code: stateCode,
+        notes: notes.trim() || null
+      };
       if (editingId) {
         await api.updateSupplier(editingId, payload);
         onNotice('Supplier updated.');
@@ -327,7 +372,6 @@ export function SuppliersView(props: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save supplier';
       setModalError(msg);
-      onError(msg);
     } finally {
       setSaving(false);
     }
@@ -335,6 +379,7 @@ export function SuppliersView(props: {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    setDeleteError('');
     setSaving(true);
     try {
       await api.deleteSupplier(deleteTarget.id);
@@ -342,7 +387,7 @@ export function SuppliersView(props: {
       setDeleteTarget(null);
       await onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Delete failed');
+      setDeleteError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setSaving(false);
     }
@@ -363,8 +408,30 @@ export function SuppliersView(props: {
 
       <Card padding="p-0" className="overflow-hidden">
         <div className="p-4 border-b flex items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
-          <div className="w-full sm:w-72">
-            <Input placeholder="Filter suppliers..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="relative w-full sm:w-80">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              aria-label="Filter suppliers"
+              placeholder="Filter suppliers..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="themed-input w-full rounded-lg pl-9 pr-8 py-2 text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear supplier search"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:opacity-75 cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
         </div>
 
@@ -395,16 +462,38 @@ export function SuppliersView(props: {
               <tbody>
                 {filtered.map((s) => (
                   <tr key={s.id} className="themed-row border-b transition-colors" style={{ borderColor: 'var(--border-color)' }}>
-                    <td className="py-3 px-4 font-medium">{s.supplier_name}</td>
-                    <td className="py-3 px-4 text-xs" style={{ color: 'var(--text-secondary)' }}>{s.phone || '—'}</td>
+                    <td className="py-3 px-4">
+                      <p className="font-medium">{s.supplier_name}</p>
+                      {s.notes && (
+                        <p className="text-[11px] truncate max-w-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                          {s.notes}
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>{s.phone || '—'}</td>
                     <td className="py-3 px-4 text-xs" style={{ color: 'var(--text-secondary)' }}>{s.email || '—'}</td>
                     <td className="py-3 px-4 font-mono text-xs">{s.gstin || '—'}</td>
                     <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
-                      <button type="button" onClick={() => openEdit(s)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary-text)' }}>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(s)}
+                        aria-label={`Edit supplier ${s.supplier_name}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--brand-primary-text)' }}
+                      >
                         <Pencil size={12} />
                         <span>Edit</span>
                       </button>
-                      <button type="button" onClick={() => setDeleteTarget(s)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--status-danger)' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError('');
+                          setDeleteTarget(s);
+                        }}
+                        aria-label={`Delete supplier ${s.supplier_name}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--status-danger)' }}
+                      >
                         <Trash2 size={12} />
                         <span>Delete</span>
                       </button>
@@ -419,18 +508,7 @@ export function SuppliersView(props: {
 
       <Modal open={modalOpen} title={editingId ? 'Edit Supplier' : 'Add Supplier'} onClose={() => setModalOpen(false)}>
         <form onSubmit={handleSave} className="space-y-4">
-          {modalError && (
-            <div
-              className="rounded-lg border px-3 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--status-danger-soft)',
-                borderColor: 'var(--status-danger)',
-                color: 'var(--status-danger)'
-              }}
-            >
-              {modalError}
-            </div>
-          )}
+          {modalError && <Alert tone="danger">{modalError}</Alert>}
           <Input required label="Supplier Name *" placeholder="Supplier business name" value={name} onChange={(e) => setName(e.target.value)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="Phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
@@ -440,6 +518,19 @@ export function SuppliersView(props: {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Input label="GSTIN (optional)" value={gstin} onChange={(e) => setGstin(e.target.value)} />
             <Input label="State Code (optional)" maxLength={2} value={stateCode} onChange={(e) => setStateCode(e.target.value)} />
+          </div>
+          <div>
+            <label htmlFor="supplier-notes" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+              Notes (optional)
+            </label>
+            <textarea
+              id="supplier-notes"
+              rows={2}
+              placeholder="Payment terms, delivery lead times, or material specialties"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              className="themed-input w-full rounded-lg px-3 py-2 text-sm"
+            />
           </div>
           <div className="flex justify-end gap-2 pt-3 border-t" style={{ borderColor: 'var(--border-color)' }}>
             <Button type="button" variant="secondary" size="sm" onClick={() => setModalOpen(false)}>Cancel</Button>
@@ -455,7 +546,11 @@ export function SuppliersView(props: {
         confirmLabel="Delete Supplier"
         danger
         busy={saving}
-        onCancel={() => setDeleteTarget(null)}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteError('');
+          setDeleteTarget(null);
+        }}
         onConfirm={confirmDelete}
       />
     </div>
@@ -476,36 +571,45 @@ export function ItemsView(props: {
   const [modalError, setModalError] = useState('');
   const [saving, setSaving] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ItemRecord | null>(null);
+  const [deleteError, setDeleteError] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'product' | 'service'>('all');
 
   const [itemType, setItemType] = useState<'product' | 'service'>('product');
   const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
   const [sku, setSku] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [unitId, setUnitId] = useState('');
   const [hsnSac, setHsnSac] = useState('');
   const [priceRupees, setPriceRupees] = useState('');
   const [gstPct, setGstPct] = useState('0');
+  const [isActive, setIsActive] = useState(true);
 
   const filtered = items.filter((it) => {
     if (typeFilter !== 'all' && it.item_type !== typeFilter) return false;
     const q = search.trim().toLowerCase();
     if (!q) return true;
-    return it.name.toLowerCase().includes(q) || (it.sku || '').toLowerCase().includes(q);
+    return (
+      it.name.toLowerCase().includes(q) ||
+      (it.sku || '').toLowerCase().includes(q) ||
+      (it.description || '').toLowerCase().includes(q)
+    );
   });
 
   function openCreate() {
     setEditingId(null);
     setItemType('product');
     setName('');
+    setDescription('');
     setSku('');
     setCategoryId('');
     setUnitId('');
     setHsnSac('');
     setPriceRupees('');
     setGstPct('0');
+    setIsActive(true);
     setModalError('');
     setModalOpen(true);
   }
@@ -514,12 +618,14 @@ export function ItemsView(props: {
     setEditingId(it.id);
     setItemType(it.item_type);
     setName(it.name);
+    setDescription(it.description || '');
     setSku(it.sku || '');
     setCategoryId(it.category_id || '');
     setUnitId(it.unit_id || '');
     setHsnSac(it.hsn_sac || '');
     setPriceRupees((it.unit_price_paise / 100).toFixed(2));
     setGstPct(String(it.gst_rate_bps / 100));
+    setIsActive(it.is_active !== 0);
     setModalError('');
     setModalOpen(true);
   }
@@ -535,12 +641,14 @@ export function ItemsView(props: {
       const payload = {
         item_type: itemType,
         name,
+        description: description.trim() || null,
         sku,
         category_id: categoryId || null,
         unit_id: unitId || null,
         hsn_sac: hsnSac || null,
         unit_price_paise: unitPricePaise,
-        gst_rate_bps: gstBps
+        gst_rate_bps: gstBps,
+        is_active: isActive ? 1 : 0
       };
       if (editingId) {
         await api.updateItem(editingId, payload);
@@ -554,7 +662,6 @@ export function ItemsView(props: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save item';
       setModalError(msg);
-      onError(msg);
     } finally {
       setSaving(false);
     }
@@ -562,6 +669,7 @@ export function ItemsView(props: {
 
   async function confirmDelete() {
     if (!deleteTarget) return;
+    setDeleteError('');
     setSaving(true);
     try {
       await api.deleteItem(deleteTarget.id);
@@ -569,7 +677,7 @@ export function ItemsView(props: {
       setDeleteTarget(null);
       await onChanged();
     } catch (err) {
-      onError(err instanceof Error ? err.message : 'Delete failed');
+      setDeleteError(err instanceof Error ? err.message : 'Delete failed');
     } finally {
       setSaving(false);
     }
@@ -590,8 +698,30 @@ export function ItemsView(props: {
 
       <Card padding="p-0" className="overflow-hidden">
         <div className="p-4 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: 'var(--border-color)' }}>
-          <div className="w-full sm:w-64">
-            <Input placeholder="Filter items by name or SKU..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="relative w-full sm:w-72">
+            <Search
+              size={14}
+              className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              style={{ color: 'var(--text-muted)' }}
+            />
+            <input
+              aria-label="Filter items by name, SKU, or description"
+              placeholder="Filter items by name or SKU..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="themed-input w-full rounded-lg pl-9 pr-8 py-2 text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear item search"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:opacity-75 cursor-pointer"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <X size={14} />
+              </button>
+            )}
           </div>
           <div className="flex gap-1.5">
             {(['all', 'product', 'service'] as const).map((t) => (
@@ -630,9 +760,21 @@ export function ItemsView(props: {
               </thead>
               <tbody>
                 {filtered.map((it) => (
-                  <tr key={it.id} className="themed-row border-b transition-colors" style={{ borderColor: 'var(--border-color)' }}>
+                  <tr
+                    key={it.id}
+                    className={`themed-row border-b transition-colors ${it.is_active === 0 ? 'opacity-70' : ''}`}
+                    style={{ borderColor: 'var(--border-color)' }}
+                  >
                     <td className="py-3 px-4">
-                      <p className="font-medium">{it.name}</p>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-medium">{it.name}</p>
+                        {it.is_active === 0 && <Badge tone="neutral">Inactive</Badge>}
+                      </div>
+                      {it.description && (
+                        <p className="text-[11px] truncate max-w-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                          {it.description}
+                        </p>
+                      )}
                       {it.sku && <p className="text-[11px] font-mono" style={{ color: 'var(--text-secondary)' }}>SKU: {it.sku}</p>}
                     </td>
                     <td className="py-3 px-4">
@@ -643,11 +785,26 @@ export function ItemsView(props: {
                     <td className="py-3 px-4 text-right font-semibold tabular-nums">{formatINR(it.unit_price_paise)}</td>
                     {gstEnabled && <td className="py-3 px-4 text-right tabular-nums">{(it.gst_rate_bps / 100).toFixed(0)}%</td>}
                     <td className="py-3 px-4 text-right space-x-3 whitespace-nowrap">
-                      <button type="button" onClick={() => openEdit(it)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--brand-primary-text)' }}>
+                      <button
+                        type="button"
+                        onClick={() => openEdit(it)}
+                        aria-label={`Edit item ${it.name}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--brand-primary-text)' }}
+                      >
                         <Pencil size={12} />
                         <span>Edit</span>
                       </button>
-                      <button type="button" onClick={() => setDeleteTarget(it)} className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer" style={{ color: 'var(--status-danger)' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDeleteError('');
+                          setDeleteTarget(it);
+                        }}
+                        aria-label={`Delete item ${it.name}`}
+                        className="inline-flex items-center gap-1 text-xs font-medium hover:underline cursor-pointer"
+                        style={{ color: 'var(--status-danger)' }}
+                      >
                         <Trash2 size={12} />
                         <span>Delete</span>
                       </button>
@@ -662,18 +819,7 @@ export function ItemsView(props: {
 
       <Modal open={modalOpen} title={editingId ? 'Edit Product / Service' : 'Add Product / Service'} onClose={() => setModalOpen(false)}>
         <form onSubmit={handleSave} className="space-y-4">
-          {modalError && (
-            <div
-              className="rounded-lg border px-3 py-2 text-xs"
-              style={{
-                backgroundColor: 'var(--status-danger-soft)',
-                borderColor: 'var(--status-danger)',
-                color: 'var(--status-danger)'
-              }}
-            >
-              {modalError}
-            </div>
-          )}
+          {modalError && <Alert tone="danger">{modalError}</Alert>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select label="Type" value={itemType} onChange={(e) => setItemType(e.target.value as 'product' | 'service')}>
               <option value="product">Product</option>
@@ -682,6 +828,7 @@ export function ItemsView(props: {
             <Input label="SKU (optional)" value={sku} onChange={(e) => setSku(e.target.value)} />
           </div>
           <Input required label="Item Name *" placeholder="e.g. Metallic Epoxy Top Coat" value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label="Description (optional)" placeholder="Specs, coverage, or finish notes" value={description} onChange={(e) => setDescription(e.target.value)} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Select label="Category" value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
               <option value="">No Category</option>
@@ -703,6 +850,10 @@ export function ItemsView(props: {
               </>
             )}
           </div>
+          <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
+            <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+            <span>Active in catalog</span>
+          </label>
           <div className="flex justify-end gap-2 pt-3 border-t" style={{ borderColor: 'var(--border-color)' }}>
             <Button type="button" variant="secondary" size="sm" onClick={() => setModalOpen(false)}>Cancel</Button>
             <Button type="submit" size="sm" disabled={saving}>{saving ? 'Saving...' : editingId ? 'Update Item' : 'Save Item'}</Button>
@@ -717,7 +868,11 @@ export function ItemsView(props: {
         confirmLabel="Delete Item"
         danger
         busy={saving}
-        onCancel={() => setDeleteTarget(null)}
+        error={deleteError}
+        onCancel={() => {
+          setDeleteError('');
+          setDeleteTarget(null);
+        }}
         onConfirm={confirmDelete}
       />
     </div>

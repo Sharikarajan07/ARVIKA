@@ -18,6 +18,19 @@ export interface RestoreResult {
   integrityCheck: string;
   businessCount: number;
   customerCount: number;
+  sessionPreserved: boolean;
+  requiresRelogin: boolean;
+}
+
+interface ActiveSessionRow {
+  id: string;
+  user_id: string;
+  business_id: string;
+  token_hash: string;
+  csrf_token: string;
+  created_at: string;
+  expires_at: string;
+  last_activity_at: string;
 }
 
 function makeTimestamp(): string {
@@ -148,8 +161,9 @@ export async function restoreFromBackup(options: {
   backupsDir: string;
   backupFilePath: string;
   replaceDbHandle: (newDb: SqliteDb) => void;
+  activeSessionId?: string;
 }): Promise<RestoreResult> {
-  const { currentDb, dbPath, backupsDir, backupFilePath, replaceDbHandle } = options;
+  const { currentDb, dbPath, backupsDir, backupFilePath, replaceDbHandle, activeSessionId } = options;
 
   // 1. Validate candidate backup BEFORE touching current DB
   const validation = validateBackupFile(backupFilePath);
@@ -157,10 +171,22 @@ export async function restoreFromBackup(options: {
     throw new Error(`Invalid backup: ${validation.reason}`);
   }
 
-  // 2. Create a verified safety backup of the current DB
+  // 2. Capture active session details before closing currentDb (for seamless post-restore continuity)
+  const activeSession = activeSessionId
+    ? (currentDb
+        .prepare(`
+          SELECT id, user_id, business_id, token_hash, csrf_token,
+                 created_at, expires_at, last_activity_at
+          FROM sessions
+          WHERE id = ? AND revoked_at IS NULL
+        `)
+        .get(activeSessionId) as ActiveSessionRow | undefined)
+    : undefined;
+
+  // 3. Create a verified safety backup of the current DB
   const safety = await createOnlineBackup(currentDb, backupsDir, 'arvika-safety-before-restore');
 
-  // 3. Close active connection cleanly
+  // 4. Close active connection cleanly
   currentDb.close();
 
   // Remove stale WAL/SHM sidecar files before replacing the main DB file
@@ -187,6 +213,48 @@ export async function restoreFromBackup(options: {
       throw new Error(`Restored database failed integrity check: ${check.result}`);
     }
 
+    let sessionPreserved = false;
+    let requiresRelogin = false;
+
+    if (activeSession) {
+      const matchingUser = restoredDb
+        .prepare('SELECT id FROM users WHERE id = ? AND business_id = ? AND is_active = 1')
+        .get(activeSession.user_id, activeSession.business_id) as { id: string } | undefined;
+      const matchingBusiness = restoredDb
+        .prepare('SELECT id FROM businesses WHERE id = ?')
+        .get(activeSession.business_id) as { id: string } | undefined;
+
+      if (matchingUser && matchingBusiness) {
+        restoredDb.transaction(() => {
+          restoredDb!
+            .prepare('DELETE FROM sessions WHERE id = ? OR token_hash = ?')
+            .run(activeSession.id, activeSession.token_hash);
+          restoredDb!
+            .prepare(`
+              INSERT INTO sessions (
+                id, user_id, business_id, token_hash, csrf_token,
+                created_at, expires_at, revoked_at, last_activity_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)
+            `)
+            .run(
+              activeSession.id,
+              activeSession.user_id,
+              activeSession.business_id,
+              activeSession.token_hash,
+              activeSession.csrf_token,
+              activeSession.created_at,
+              activeSession.expires_at,
+              new Date().toISOString()
+            );
+        })();
+        sessionPreserved = true;
+        requiresRelogin = false;
+      } else {
+        sessionPreserved = false;
+        requiresRelogin = true;
+      }
+    }
+
     const businessCount = (
       restoredDb.prepare('SELECT COUNT(*) AS count FROM businesses').get() as { count: number }
     ).count;
@@ -201,7 +269,9 @@ export async function restoreFromBackup(options: {
       safetyBackupPath: safety.filePath,
       integrityCheck: check.result,
       businessCount,
-      customerCount
+      customerCount,
+      sessionPreserved,
+      requiresRelogin
     };
   } catch (err) {
     restoredDb?.close();

@@ -174,7 +174,9 @@ test('Color extraction & dynamic theme engine: gold+turquoise+navy logo, light/d
   assert.equal(hDark['--surface-background'], '#17212b');
   assert.equal(hDark['--text-primary'], '#f5f3ed');
   assert.equal(hDark['--text-secondary'], '#b8c2cc');
-  assert.equal(hDark['--btn-secondary-bg'], '#17212b');
+  assert.equal(hDark['--btn-secondary-bg'], hDark['--surface-muted']);
+  assert.notEqual(hDark['--btn-secondary-bg'], hDark['--surface-background']);
+  assert.ok(getContrastRatio(hDark['--btn-secondary-bg'], hDark['--btn-secondary-fg']) >= 4.5);
   assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--text-primary']) >= 4.5);
   assert.ok(getContrastRatio(hDark['--surface-background'], hDark['--brand-secondary-text']) >= 4.5);
   assert.ok(getContrastRatio(hLight['--surface-background'], hLight['--brand-primary-text']) >= 4.5);

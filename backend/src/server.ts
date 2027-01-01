@@ -7,7 +7,7 @@ import { runMigrations } from './database/migrations';
 import { LoginRateLimiter } from './auth/rateLimit';
 import { createAppServer } from './app';
 
-const APP_VERSION = '0.1.0';
+const APP_VERSION = '2.1.0';
 const DEFAULT_PORT = 43127;
 const HOST = '127.0.0.1';
 

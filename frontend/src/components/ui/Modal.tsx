@@ -1,6 +1,20 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
-import { Button } from './Primitives';
+import { Alert, Button } from './Primitives';
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  const selector = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    '[tabindex]:not([tabindex="-1"])'
+  ].join(',');
+  return Array.from(container.querySelectorAll<HTMLElement>(selector)).filter(
+    (el) => el.offsetParent !== null || el.getClientRects().length > 0
+  );
+}
 
 export function Modal(props: {
   open: boolean;
@@ -11,29 +25,76 @@ export function Modal(props: {
   children: ReactNode;
 }) {
   const { open, title, subtitle, maxWidthClass = 'max-w-xl', onClose, children } = props;
+  const titleId = useId();
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+
+    const dialogEl = dialogRef.current;
+    if (dialogEl) {
+      const focusables = getFocusableElements(dialogEl);
+      if (focusables.length > 0) {
+        focusables[0].focus();
+      } else {
+        dialogEl.focus();
+      }
+    }
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && dialogRef.current) {
+        const focusables = getFocusableElements(dialogRef.current);
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !dialogRef.current.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      if (previousFocusRef.current && previousFocusRef.current.isConnected) {
+        previousFocusRef.current.focus();
+      }
+    };
   }, [open, onClose]);
 
   if (!open) return null;
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[2px] overflow-y-auto"
+      className="no-print fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px] overflow-y-auto"
+      style={{ backgroundColor: 'var(--backdrop-bg)' }}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        className={`w-full ${maxWidthClass} rounded-2xl border shadow-2xl overflow-hidden my-auto`}
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className={`w-full ${maxWidthClass} rounded-2xl border shadow-2xl overflow-hidden my-auto focus:outline-none`}
         style={{
           backgroundColor: 'var(--modal-background)',
           borderColor: 'var(--border-color)',
@@ -45,7 +106,9 @@ export function Modal(props: {
           style={{ borderColor: 'var(--border-color)' }}
         >
           <div>
-            <h3 className="text-base font-semibold tracking-tight">{title}</h3>
+            <h3 id={titleId} className="text-base font-semibold tracking-tight">
+              {title}
+            </h3>
             {subtitle && (
               <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
                 {subtitle}
@@ -56,7 +119,7 @@ export function Modal(props: {
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="p-1.5 rounded-lg hover:opacity-75 transition-opacity cursor-pointer"
+            className="p-1.5 rounded-lg hover:opacity-75 transition-opacity cursor-pointer focus-visible:outline-2 focus-visible:outline-[var(--brand-primary)]"
             style={{ color: 'var(--text-secondary)' }}
           >
             <X size={16} />
@@ -75,18 +138,19 @@ export function ConfirmDialog(props: {
   confirmLabel?: string;
   danger?: boolean;
   busy?: boolean;
+  error?: string | null;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
   return (
     <Modal open={props.open} title={props.title} maxWidthClass="max-w-md" onClose={props.onCancel}>
-      <div className="space-y-5">
+      <div className="space-y-4">
         <div className="flex items-start gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
             style={{
               backgroundColor: props.danger ? 'var(--status-danger-soft)' : 'var(--brand-primary-soft)',
-              color: props.danger ? 'var(--status-danger)' : 'var(--brand-primary)'
+              color: props.danger ? 'var(--status-danger)' : 'var(--brand-primary-text)'
             }}
           >
             <AlertTriangle size={18} strokeWidth={1.8} />
@@ -95,6 +159,7 @@ export function ConfirmDialog(props: {
             {props.description}
           </p>
         </div>
+        {props.error && <Alert tone="danger">{props.error}</Alert>}
         <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-color)' }}>
           <Button type="button" variant="secondary" size="sm" disabled={props.busy} onClick={props.onCancel}>
             Cancel

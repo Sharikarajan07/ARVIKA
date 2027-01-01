@@ -154,6 +154,7 @@ export interface QuotationRecord {
   customer_email_snapshot: string | null;
   customer_address_snapshot: string | null;
   customer_gstin_snapshot: string | null;
+  customer_state_code_snapshot?: string | null;
   issue_date: string;
   valid_until: string | null;
   status: string;
@@ -185,6 +186,7 @@ export interface InvoiceRecord {
   customer_email_snapshot: string | null;
   customer_address_snapshot: string | null;
   customer_gstin_snapshot: string | null;
+  customer_state_code_snapshot?: string | null;
   invoice_date: string;
   due_date: string | null;
   status: string;
@@ -364,11 +366,21 @@ export const api = {
   listCategories: () => request<{ categories: CategoryRecord[] }>('/api/categories'),
   createCategory: (payload: { name: string; description?: string }) =>
     request<{ category: CategoryRecord }>('/api/categories', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCategory: (id: string, payload: { name: string; description?: string | null }) =>
+    request<{ category: CategoryRecord }>(`/api/categories/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }),
   deleteCategory: (id: string) =>
     request<{ ok: boolean }>(`/api/categories/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   listUnits: () => request<{ units: UnitRecord[] }>('/api/units'),
   createUnit: (payload: { code: string; name: string }) =>
     request<{ unit: UnitRecord }>('/api/units', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUnit: (id: string, payload: { code: string; name: string }) =>
+    request<{ unit: UnitRecord }>(`/api/units/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }),
   deleteUnit: (id: string) =>
     request<{ ok: boolean }>(`/api/units/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
@@ -481,10 +493,16 @@ export const api = {
   createBackup: () =>
     request<{ backup: { filename: string; filePath: string; sizeBytes: number; integrityCheck: string } }>('/api/backup', { method: 'POST' }),
   restoreBackup: (filename: string) =>
-    request<{ restored: { restoredFrom: string; safetyBackupPath: string; integrityCheck: string; customerCount: number } }>(
-      '/api/backup/restore',
-      { method: 'POST', body: JSON.stringify({ filename }) }
-    ),
+    request<{
+      requiresRelogin?: boolean;
+      restored: {
+        restoredFrom: string;
+        safetyBackupPath: string;
+        integrityCheck: string;
+        customerCount: number;
+        requiresRelogin?: boolean;
+      };
+    }>('/api/backup/restore', { method: 'POST', body: JSON.stringify({ filename }) }),
 
   // Branding & Theme
   getPublicBranding: () => request<{ branding: BrandingProfile | null }>('/api/branding/public'),

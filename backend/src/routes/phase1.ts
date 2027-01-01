@@ -15,6 +15,7 @@ import {
 } from '../domain/sqft';
 import { writeAuditLog } from '../domain/audit';
 import {
+  getLocalDateString,
   resolveEffectiveStateCode,
   validateOptionalEmail,
   validateOptionalGstin,
@@ -61,13 +62,123 @@ function assertItemRelations(db: SqliteDb, businessId: string, categoryId: strin
 
 function validateDate(val: unknown, field: string, fallbackToday = false): string {
   if ((val === undefined || val === null || val === '') && fallbackToday) {
-    return new Date().toISOString().slice(0, 10);
+    return getLocalDateString();
   }
   const s = reqStr(val, field, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
     throw new HttpError(400, `${field} must be in YYYY-MM-DD format`);
   }
   return s;
+}
+
+interface ExistingCustomerSnapshotRow {
+  customer_name_snapshot: string;
+  customer_phone_snapshot: string | null;
+  customer_email_snapshot: string | null;
+  customer_address_snapshot: string | null;
+  customer_gstin_snapshot: string | null;
+  customer_state_code_snapshot: string | null;
+}
+
+interface ResolvedCustomerSnapshot {
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  gstin: string | null;
+  state_code: string | null;
+}
+
+function getExplicitBodyProp(
+  body: Record<string, unknown>,
+  snakeKey: string,
+  camelKey: string
+): { provided: boolean; value: unknown } {
+  if (Object.prototype.hasOwnProperty.call(body, snakeKey) && body[snakeKey] !== undefined) {
+    return { provided: true, value: body[snakeKey] };
+  }
+  if (Object.prototype.hasOwnProperty.call(body, camelKey) && body[camelKey] !== undefined) {
+    return { provided: true, value: body[camelKey] };
+  }
+  return { provided: false, value: undefined };
+}
+
+function resolveCustomerSnapshot(
+  db: SqliteDb,
+  businessId: string,
+  customerId: string | null,
+  body: Record<string, unknown>,
+  existing?: ExistingCustomerSnapshotRow
+): ResolvedCustomerSnapshot {
+  if (customerId) {
+    const cust = db
+      .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
+      .get(customerId, businessId) as
+      | {
+          customer_name: string;
+          phone: string | null;
+          email: string | null;
+          address: string | null;
+          gstin: string | null;
+          state_code: string | null;
+        }
+      | undefined;
+    if (!cust) throw new HttpError(404, 'Customer not found');
+    return {
+      name: cust.customer_name,
+      phone: cust.phone,
+      email: cust.email,
+      address: cust.address,
+      gstin: cust.gstin,
+      state_code: cust.state_code
+    };
+  }
+
+  const nameProp = getExplicitBodyProp(body, 'customer_name', 'customerName');
+  const phoneProp = getExplicitBodyProp(body, 'customer_phone', 'customerPhone');
+  const emailProp = getExplicitBodyProp(body, 'customer_email', 'customerEmail');
+  const addressProp = getExplicitBodyProp(body, 'customer_address', 'customerAddress');
+  const gstinProp = getExplicitBodyProp(body, 'customer_gstin', 'customerGstin');
+  const stateProp = getExplicitBodyProp(body, 'customer_state_code', 'customerStateCode');
+
+  const explicitName = nameProp.provided ? optStr(nameProp.value, 'customer_name', 150) : null;
+
+  return {
+    name: explicitName || (existing ? existing.customer_name_snapshot : 'Walk-in Customer'),
+    phone: phoneProp.provided
+      ? optStr(phoneProp.value, 'customer_phone', 30)
+      : existing
+        ? existing.customer_phone_snapshot
+        : null,
+    email: emailProp.provided
+      ? optStr(emailProp.value, 'customer_email', 150)
+      : existing
+        ? existing.customer_email_snapshot
+        : null,
+    address: addressProp.provided
+      ? optStr(addressProp.value, 'customer_address', 500)
+      : existing
+        ? existing.customer_address_snapshot
+        : null,
+    gstin: gstinProp.provided
+      ? optStr(gstinProp.value, 'customer_gstin', 15)
+      : existing
+        ? existing.customer_gstin_snapshot
+        : null,
+    state_code: stateProp.provided
+      ? optStr(stateProp.value, 'customer_state_code', 4)
+      : existing
+        ? existing.customer_state_code_snapshot
+        : null
+  };
+}
+
+function computeTotalsOr400(options: Parameters<typeof calculateDocumentTotals>[0]) {
+  try {
+    return calculateDocumentTotals(options);
+  } catch (err) {
+    throw new HttpError(400, err instanceof Error ? err.message : 'Invalid document calculation inputs');
+  }
 }
 
 function formatDocNumber(prefix: string, seq: number): string {
@@ -386,16 +497,32 @@ export async function handlePhase1Request(params: {
     if (method === 'POST') {
       assertCsrf(req, session);
       const body = await readJsonBody(req);
+      const name = reqStr(body.name, 'name', 100);
+      const description = optStr(body.description, 'description', 300);
+      const dup = db
+        .prepare('SELECT id FROM categories WHERE business_id = ? AND lower(name) = lower(?)')
+        .get(session.businessId, name);
+      if (dup) {
+        throw new HttpError(409, 'Category with this name already exists');
+      }
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
       try {
         db.prepare(`
           INSERT INTO categories (id, business_id, name, description, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(id, session.businessId, reqStr(body.name, 'name', 100), optStr(body.description, 'description', 300), now, now);
+        `).run(id, session.businessId, name, description, now, now);
       } catch {
         throw new HttpError(409, 'Category with this name already exists');
       }
+      writeAuditLog(db, {
+        businessId: session.businessId,
+        userId: session.userId,
+        entityType: 'category',
+        entityId: id,
+        action: 'created',
+        details: { name }
+      });
       sendJson(res, 201, { category: db.prepare('SELECT * FROM categories WHERE id = ?').get(id) });
       return true;
     }
@@ -405,9 +532,65 @@ export async function handlePhase1Request(params: {
     const id = catMatch[1];
     const session = getAuthenticatedSession(ctx, req);
     assertCsrf(req, session);
+    if (method === 'PUT') {
+      const existing = db
+        .prepare('SELECT id FROM categories WHERE id = ? AND business_id = ?')
+        .get(id, session.businessId);
+      if (!existing) throw new HttpError(404, 'Category not found');
+
+      const body = await readJsonBody(req);
+      const name = reqStr(body.name, 'name', 100);
+      const description = optStr(body.description, 'description', 300);
+      const dup = db
+        .prepare('SELECT id FROM categories WHERE business_id = ? AND lower(name) = lower(?) AND id != ?')
+        .get(session.businessId, name, id);
+      if (dup) {
+        throw new HttpError(409, 'Category with this name already exists');
+      }
+      try {
+        db.prepare('UPDATE categories SET name = ?, description = ?, updated_at = ? WHERE id = ? AND business_id = ?').run(
+          name,
+          description,
+          new Date().toISOString(),
+          id,
+          session.businessId
+        );
+      } catch {
+        throw new HttpError(409, 'Category with this name already exists');
+      }
+      writeAuditLog(db, {
+        businessId: session.businessId,
+        userId: session.userId,
+        entityType: 'category',
+        entityId: id,
+        action: 'updated',
+        details: { name }
+      });
+      sendJson(res, 200, { category: db.prepare('SELECT * FROM categories WHERE id = ?').get(id) });
+      return true;
+    }
     if (method === 'DELETE') {
-      const info = db.prepare('DELETE FROM categories WHERE id = ? AND business_id = ?').run(id, session.businessId);
-      if (info.changes === 0) throw new HttpError(404, 'Category not found');
+      const existing = db
+        .prepare('SELECT id, name FROM categories WHERE id = ? AND business_id = ?')
+        .get(id, session.businessId) as { id: string; name: string } | undefined;
+      if (!existing) throw new HttpError(404, 'Category not found');
+
+      const ref = db
+        .prepare('SELECT COUNT(*) AS cnt FROM items WHERE business_id = ? AND category_id = ?')
+        .get(session.businessId, id) as { cnt: number };
+      if (ref.cnt > 0) {
+        throw new HttpError(409, 'Cannot delete category because one or more products/services reference it.');
+      }
+
+      db.prepare('DELETE FROM categories WHERE id = ? AND business_id = ?').run(id, session.businessId);
+      writeAuditLog(db, {
+        businessId: session.businessId,
+        userId: session.userId,
+        entityType: 'category',
+        entityId: id,
+        action: 'deleted',
+        details: { name: existing.name }
+      });
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -424,17 +607,32 @@ export async function handlePhase1Request(params: {
     if (method === 'POST') {
       assertCsrf(req, session);
       const body = await readJsonBody(req);
+      const code = reqStr(body.code, 'code', 16).toUpperCase();
+      const name = reqStr(body.name, 'name', 60);
+      const dup = db
+        .prepare('SELECT id FROM units WHERE business_id = ? AND lower(code) = lower(?)')
+        .get(session.businessId, code);
+      if (dup) {
+        throw new HttpError(409, 'Unit with this code already exists');
+      }
       const id = crypto.randomUUID();
       const now = new Date().toISOString();
-      const code = reqStr(body.code, 'code', 16).toUpperCase();
       try {
         db.prepare(`
           INSERT INTO units (id, business_id, code, name, created_at, updated_at)
           VALUES (?, ?, ?, ?, ?, ?)
-        `).run(id, session.businessId, code, reqStr(body.name, 'name', 60), now, now);
+        `).run(id, session.businessId, code, name, now, now);
       } catch {
         throw new HttpError(409, 'Unit with this code already exists');
       }
+      writeAuditLog(db, {
+        businessId: session.businessId,
+        userId: session.userId,
+        entityType: 'unit',
+        entityId: id,
+        action: 'created',
+        details: { code, name }
+      });
       sendJson(res, 201, { unit: db.prepare('SELECT * FROM units WHERE id = ?').get(id) });
       return true;
     }
@@ -444,9 +642,65 @@ export async function handlePhase1Request(params: {
     const id = unitMatch[1];
     const session = getAuthenticatedSession(ctx, req);
     assertCsrf(req, session);
+    if (method === 'PUT') {
+      const existing = db
+        .prepare('SELECT id FROM units WHERE id = ? AND business_id = ?')
+        .get(id, session.businessId);
+      if (!existing) throw new HttpError(404, 'Unit not found');
+
+      const body = await readJsonBody(req);
+      const code = reqStr(body.code, 'code', 16).toUpperCase();
+      const name = reqStr(body.name, 'name', 60);
+      const dup = db
+        .prepare('SELECT id FROM units WHERE business_id = ? AND lower(code) = lower(?) AND id != ?')
+        .get(session.businessId, code, id);
+      if (dup) {
+        throw new HttpError(409, 'Unit with this code already exists');
+      }
+      try {
+        db.prepare('UPDATE units SET code = ?, name = ?, updated_at = ? WHERE id = ? AND business_id = ?').run(
+          code,
+          name,
+          new Date().toISOString(),
+          id,
+          session.businessId
+        );
+      } catch {
+        throw new HttpError(409, 'Unit with this code already exists');
+      }
+      writeAuditLog(db, {
+        businessId: session.businessId,
+        userId: session.userId,
+        entityType: 'unit',
+        entityId: id,
+        action: 'updated',
+        details: { code, name }
+      });
+      sendJson(res, 200, { unit: db.prepare('SELECT * FROM units WHERE id = ?').get(id) });
+      return true;
+    }
     if (method === 'DELETE') {
-      const info = db.prepare('DELETE FROM units WHERE id = ? AND business_id = ?').run(id, session.businessId);
-      if (info.changes === 0) throw new HttpError(404, 'Unit not found');
+      const existing = db
+        .prepare('SELECT id, code FROM units WHERE id = ? AND business_id = ?')
+        .get(id, session.businessId) as { id: string; code: string } | undefined;
+      if (!existing) throw new HttpError(404, 'Unit not found');
+
+      const ref = db
+        .prepare('SELECT COUNT(*) AS cnt FROM items WHERE business_id = ? AND unit_id = ?')
+        .get(session.businessId, id) as { cnt: number };
+      if (ref.cnt > 0) {
+        throw new HttpError(409, 'Cannot delete unit because one or more products/services reference it.');
+      }
+
+      db.prepare('DELETE FROM units WHERE id = ? AND business_id = ?').run(id, session.businessId);
+      writeAuditLog(db, {
+        businessId: session.businessId,
+        userId: session.userId,
+        entityType: 'unit',
+        entityId: id,
+        action: 'deleted',
+        details: { code: existing.code }
+      });
       sendJson(res, 200, { ok: true });
       return true;
     }
@@ -646,33 +900,9 @@ export async function handlePhase1Request(params: {
       const sqft = parseSqftPayload(body);
       const business = getBusinessRow(db, session.businessId);
 
-      let custSnap = {
-        name: optStr(body.customer_name, 'customer_name', 150) || 'Walk-in Customer',
-        phone: optStr(body.customer_phone, 'customer_phone', 30),
-        email: optStr(body.customer_email, 'customer_email', 150),
-        address: optStr(body.customer_address, 'customer_address', 500),
-        gstin: optStr(body.customer_gstin, 'customer_gstin', 15),
-        state_code: optStr(body.customer_state_code, 'customer_state_code', 4)
-      };
+      const custSnap = resolveCustomerSnapshot(db, session.businessId, customerId, body);
 
-      if (customerId) {
-        const cust = db
-          .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
-          .get(customerId, session.businessId) as
-          | { customer_name: string; phone: string | null; email: string | null; address: string | null; gstin: string | null; state_code: string | null }
-          | undefined;
-        if (!cust) throw new HttpError(404, 'Customer not found');
-        custSnap = {
-          name: cust.customer_name,
-          phone: cust.phone,
-          email: cust.email,
-          address: cust.address,
-          gstin: cust.gstin,
-          state_code: cust.state_code
-        };
-      }
-
-      const totals = calculateDocumentTotals({
+      const totals = computeTotalsOr400({
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,
@@ -807,11 +1037,17 @@ export async function handlePhase1Request(params: {
     if (method === 'PUT') {
       assertCsrf(req, session);
       const existingQ = db
-        .prepare('SELECT status FROM quotations WHERE id = ? AND business_id = ?')
-        .get(id, session.businessId) as { status: string } | undefined;
+        .prepare(`
+          SELECT status,
+                 customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot,
+                 customer_address_snapshot, customer_gstin_snapshot, customer_state_code_snapshot
+          FROM quotations
+          WHERE id = ? AND business_id = ?
+        `)
+        .get(id, session.businessId) as (ExistingCustomerSnapshotRow & { status: string }) | undefined;
       if (!existingQ) throw new HttpError(404, 'Quotation not found');
-      if (existingQ.status === 'converted' || existingQ.status === 'cancelled') {
-        throw new HttpError(409, 'Converted or cancelled quotations cannot be edited');
+      if (existingQ.status === 'converted' || existingQ.status === 'cancelled' || existingQ.status === 'rejected') {
+        throw new HttpError(409, 'Converted, rejected, or cancelled quotations cannot be edited');
       }
 
       const body = await readJsonBody(req);
@@ -820,32 +1056,9 @@ export async function handlePhase1Request(params: {
       const sqft = parseSqftPayload(body);
       const business = getBusinessRow(db, session.businessId);
 
-      let custSnap = {
-        name: optStr(body.customer_name, 'customer_name', 150) || 'Walk-in Customer',
-        phone: optStr(body.customer_phone, 'customer_phone', 30),
-        email: optStr(body.customer_email, 'customer_email', 150),
-        address: optStr(body.customer_address, 'customer_address', 500),
-        gstin: optStr(body.customer_gstin, 'customer_gstin', 15),
-        state_code: optStr(body.customer_state_code, 'customer_state_code', 4)
-      };
-      if (customerId) {
-        const cust = db
-          .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
-          .get(customerId, session.businessId) as
-          | { customer_name: string; phone: string | null; email: string | null; address: string | null; gstin: string | null; state_code: string | null }
-          | undefined;
-        if (!cust) throw new HttpError(404, 'Customer not found');
-        custSnap = {
-          name: cust.customer_name,
-          phone: cust.phone,
-          email: cust.email,
-          address: cust.address,
-          gstin: cust.gstin,
-          state_code: cust.state_code
-        };
-      }
+      const custSnap = resolveCustomerSnapshot(db, session.businessId, customerId, body, existingQ);
 
-      const totals = calculateDocumentTotals({
+      const totals = computeTotalsOr400({
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,
@@ -1001,7 +1214,7 @@ export async function handlePhase1Request(params: {
     const tx = db.transaction(() => {
       const q = db.prepare('SELECT * FROM quotations WHERE id = ? AND business_id = ?').get(id, session.businessId) as Record<string, unknown> | undefined;
       if (!q) throw new HttpError(404, 'Quotation not found');
-      if (q.status === 'converted' || q.status === 'cancelled') {
+      if (q.status === 'converted' || q.status === 'cancelled' || q.status === 'rejected') {
         throw new HttpError(409, 'Quotation cannot be converted in its current status');
       }
       const existingInv = db
@@ -1014,7 +1227,7 @@ export async function handlePhase1Request(params: {
       const business = getBusinessRow(db, session.businessId);
       const invNumber = formatDocNumber(business.invoice_prefix, business.next_invoice_seq);
       const now = new Date().toISOString();
-      const today = now.slice(0, 10);
+      const today = getLocalDateString();
 
       db.prepare('UPDATE businesses SET next_invoice_seq = next_invoice_seq + 1 WHERE id = ?').run(session.businessId);
 
@@ -1095,33 +1308,9 @@ export async function handlePhase1Request(params: {
       const lineItems = parseLineItems(body.items);
       const business = getBusinessRow(db, session.businessId);
 
-      let custSnap = {
-        name: optStr(body.customer_name, 'customer_name', 150) || 'Walk-in Customer',
-        phone: optStr(body.customer_phone, 'customer_phone', 30),
-        email: optStr(body.customer_email, 'customer_email', 150),
-        address: optStr(body.customer_address, 'customer_address', 500),
-        gstin: optStr(body.customer_gstin, 'customer_gstin', 15),
-        state_code: optStr(body.customer_state_code, 'customer_state_code', 4)
-      };
+      const custSnap = resolveCustomerSnapshot(db, session.businessId, customerId, body);
 
-      if (customerId) {
-        const cust = db
-          .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
-          .get(customerId, session.businessId) as
-          | { customer_name: string; phone: string | null; email: string | null; address: string | null; gstin: string | null; state_code: string | null }
-          | undefined;
-        if (!cust) throw new HttpError(404, 'Customer not found');
-        custSnap = {
-          name: cust.customer_name,
-          phone: cust.phone,
-          email: cust.email,
-          address: cust.address,
-          gstin: cust.gstin,
-          state_code: cust.state_code
-        };
-      }
-
-      const totals = calculateDocumentTotals({
+      const totals = computeTotalsOr400({
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,
@@ -1217,8 +1406,14 @@ export async function handlePhase1Request(params: {
     if (method === 'PUT') {
       assertCsrf(req, session);
       const existingInv = db
-        .prepare('SELECT id, status, amount_paid_paise FROM invoices WHERE id = ? AND business_id = ?')
-        .get(id, session.businessId) as { id: string; status: string; amount_paid_paise: number } | undefined;
+        .prepare(`
+          SELECT id, status, amount_paid_paise,
+                 customer_name_snapshot, customer_phone_snapshot, customer_email_snapshot,
+                 customer_address_snapshot, customer_gstin_snapshot, customer_state_code_snapshot
+          FROM invoices
+          WHERE id = ? AND business_id = ?
+        `)
+        .get(id, session.businessId) as (ExistingCustomerSnapshotRow & { id: string; status: string; amount_paid_paise: number }) | undefined;
       if (!existingInv) throw new HttpError(404, 'Invoice not found');
       if (existingInv.status === 'cancelled') {
         throw new HttpError(409, 'Cancelled invoices cannot be edited');
@@ -1235,33 +1430,9 @@ export async function handlePhase1Request(params: {
       const lineItems = parseLineItems(body.items);
       const business = getBusinessRow(db, session.businessId);
 
-      let custSnap = {
-        name: optStr(body.customer_name, 'customer_name', 150) || 'Walk-in Customer',
-        phone: optStr(body.customer_phone, 'customer_phone', 30),
-        email: optStr(body.customer_email, 'customer_email', 150),
-        address: optStr(body.customer_address, 'customer_address', 500),
-        gstin: optStr(body.customer_gstin, 'customer_gstin', 15),
-        state_code: optStr(body.customer_state_code, 'customer_state_code', 4)
-      };
+      const custSnap = resolveCustomerSnapshot(db, session.businessId, customerId, body, existingInv);
 
-      if (customerId) {
-        const cust = db
-          .prepare('SELECT * FROM customers WHERE id = ? AND business_id = ?')
-          .get(customerId, session.businessId) as
-          | { customer_name: string; phone: string | null; email: string | null; address: string | null; gstin: string | null; state_code: string | null }
-          | undefined;
-        if (!cust) throw new HttpError(404, 'Customer not found');
-        custSnap = {
-          name: cust.customer_name,
-          phone: cust.phone,
-          email: cust.email,
-          address: cust.address,
-          gstin: cust.gstin,
-          state_code: cust.state_code
-        };
-      }
-
-      const totals = calculateDocumentTotals({
+      const totals = computeTotalsOr400({
         items: lineItems,
         gstEnabled: business.gst_enabled === 1,
         businessGstin: business.gstin,

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, Moon, Palette, RefreshCw, RotateCcw, Save, Sparkles, Sun, X } from 'lucide-react';
 import { useTheme } from '../../contexts/ThemeContext';
 import {
@@ -32,6 +32,67 @@ const EXTRACTED_ROLES: Array<{ key: keyof BrandPaletteInput; label: string }> = 
   { key: 'light', label: 'Light' },
   { key: 'neutral', label: 'Neutral' }
 ];
+
+function HexColorControl(props: {
+  label: string;
+  currentHex: string;
+  onCommit: (hex: string) => void;
+}) {
+  const { label, currentHex, onCommit } = props;
+  const validHex = normalizeHex(currentHex);
+  const [draft, setDraft] = useState(currentHex);
+
+  useEffect(() => {
+    setDraft(currentHex);
+  }, [currentHex]);
+
+  return (
+    <div
+      className="rounded-lg border p-2.5 flex items-center gap-2"
+      style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--surface-muted)' }}
+    >
+      <input
+        type="color"
+        aria-label={`${label} color picker`}
+        value={validHex}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          onCommit(e.target.value);
+        }}
+        className="w-8 h-8 rounded cursor-pointer border bg-transparent p-0 shrink-0"
+        style={{ borderColor: 'var(--border-color)' }}
+      />
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] font-medium truncate">{label}</p>
+        <input
+          type="text"
+          aria-label={`${label} hex value`}
+          maxLength={7}
+          value={draft}
+          onChange={(e) => {
+            const raw = e.target.value;
+            setDraft(raw);
+            const normalized = raw.startsWith('#') ? raw : `#${raw}`;
+            if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+              onCommit(normalized.toLowerCase());
+            }
+          }}
+          onBlur={() => {
+            const normalized = draft.startsWith('#') ? draft : `#${draft}`;
+            if (/^#[0-9a-fA-F]{6}$/.test(normalized)) {
+              const clean = normalized.toLowerCase();
+              setDraft(clean);
+              onCommit(clean);
+            } else {
+              setDraft(currentHex);
+            }
+          }}
+          className="themed-input w-full mt-0.5 rounded px-1.5 py-0.5 text-[11px] font-mono"
+        />
+      </div>
+    </div>
+  );
+}
 
 export function ThemeCustomizer(props: {
   onSuccess: (msg: string) => void;
@@ -167,7 +228,10 @@ export function ThemeCustomizer(props: {
                   className="themed-muted border rounded-lg px-2.5 py-2 flex items-center gap-2"
                   style={{ borderColor: 'var(--border-color)' }}
                 >
-                  <span className="w-5 h-5 rounded-md border border-black/15 shrink-0" style={{ backgroundColor: hex }} />
+                  <span
+                    className="w-5 h-5 rounded-md border shrink-0"
+                    style={{ backgroundColor: hex, borderColor: 'var(--border-color)' }}
+                  />
                   <div className="min-w-0">
                     <p className="text-[10px] font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
                       {label}
@@ -309,8 +373,8 @@ export function ThemeCustomizer(props: {
                     style={{ borderColor: 'var(--border-color)' }}
                   >
                     <span
-                      className="w-4 h-4 rounded border border-black/15 shrink-0"
-                      style={{ backgroundColor: hex }}
+                      className="w-4 h-4 rounded border shrink-0"
+                      style={{ backgroundColor: hex, borderColor: 'var(--border-color)' }}
                     />
                     <div className="min-w-0">
                       <p className="text-[10px] font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
@@ -350,7 +414,11 @@ export function ThemeCustomizer(props: {
                 <div className="flex gap-1.5 mt-2">
                   {[preset.palette.primary, preset.palette.secondary, preset.palette.accent, preset.palette.dark].map(
                     (c, idx) => (
-                      <span key={idx} className="w-4 h-4 rounded-full border border-black/15" style={{ backgroundColor: c }} />
+                      <span
+                        key={idx}
+                        className="w-4 h-4 rounded-full border"
+                        style={{ backgroundColor: c, borderColor: 'var(--border-color)' }}
+                      />
                     )
                   )}
                 </div>
@@ -387,33 +455,13 @@ export function ThemeCustomizer(props: {
                               ? '#f5f3ed'
                               : '#0b0d12'
                             : '#d6a747');
-              const validHex = normalizeHex(currentHex);
               return (
-                <div
+                <HexColorControl
                   key={key}
-                  className="rounded-lg border p-2.5 flex items-center gap-2"
-                  style={{ borderColor: 'var(--border-color)', backgroundColor: 'var(--surface-muted)' }}
-                >
-                  <input
-                    type="color"
-                    value={validHex}
-                    onChange={(e) => handleColorChange(key, e.target.value)}
-                    className="w-8 h-8 rounded cursor-pointer border-0 bg-transparent p-0"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-medium truncate">{label}</p>
-                    <input
-                      type="text"
-                      maxLength={7}
-                      value={currentHex}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (/^#[0-9a-fA-F]{6}$/.test(v)) handleColorChange(key, v);
-                      }}
-                      className="themed-input w-full mt-0.5 rounded px-1.5 py-0.5 text-[11px] font-mono"
-                    />
-                  </div>
-                </div>
+                  label={label}
+                  currentHex={currentHex}
+                  onCommit={(hex) => handleColorChange(key, hex)}
+                />
               );
             })}
           </div>

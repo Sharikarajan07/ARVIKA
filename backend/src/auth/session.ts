@@ -137,7 +137,12 @@ export function parseCookieHeader(cookieHeader: string | undefined): Record<stri
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    cookies[key] = decodeURIComponent(val);
+    if (!key) continue;
+    try {
+      cookies[key] = decodeURIComponent(val);
+    } catch {
+      // Skip malformed percent-encoding instead of throwing URIError -> 500
+    }
   }
   return cookies;
 }

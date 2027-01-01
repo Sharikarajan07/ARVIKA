@@ -36,10 +36,17 @@
 
   --sidebar-background: #11151d;
   --sidebar-surface: rgba(255, 255, 255, 0.08);
+  --sidebar-border: rgba(255, 255, 255, 0.1);
+  --sidebar-hover: rgba(255, 255, 255, 0.09);
   --sidebar-text: #ffffff;
   --sidebar-muted: #b8c2cc;
   --sidebar-active-bg: #d6a747;
   --sidebar-active-text: #0b0d12;
+  --banner-pill-bg: rgba(244, 229, 191, 0.14);
+  --banner-pill-text: #f4e5bf;
+  --banner-pill-border: rgba(255, 255, 255, 0.16);
+  --focus-ring: rgba(214, 167, 71, 0.28);
+  --backdrop-bg: rgba(11, 13, 18, 0.58);
 
   --status-success: #047857;
   --status-success-soft: rgba(5, 150, 105, 0.12);
@@ -101,8 +108,14 @@ body {
 }
 
 .themed-input:focus {
-  outline: 2px solid var(--brand-primary);
-  outline-offset: -1px;
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+  outline: none;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--brand-primary);
 }
 
 .themed-btn-primary {

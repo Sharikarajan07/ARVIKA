@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Printer, X } from 'lucide-react';
 import {
   formatINR,
@@ -24,13 +25,23 @@ export function PrintDocumentModal(props: {
 }) {
   const { kind, doc, items, payments = [], measurements = [], materialEstimates = [], business, onClose } = props;
   const { getLogoUrl, activeTokens } = useTheme();
+  const [includeInternalMaterials, setIncludeInternalMaterials] = useState(false);
   const logoUrl = getLogoUrl();
   const brandPrimary = activeTokens['--brand-primary'];
-  const brandDark = activeTokens['--brand-dark'];
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
 
   const gstEnabled = doc.gst_enabled_snapshot === 1;
   const docNumber = kind === 'invoice' ? (doc as InvoiceRecord).invoice_number : (doc as QuotationRecord).quotation_number;
   const docDate = kind === 'invoice' ? (doc as InvoiceRecord).invoice_date : (doc as QuotationRecord).issue_date;
+  const validUntil = kind === 'quotation' ? (doc as QuotationRecord).valid_until : null;
+  const dueDate = kind === 'invoice' ? (doc as InvoiceRecord).due_date : null;
   const bizName = kind === 'invoice' ? (doc as InvoiceRecord).business_name_snapshot : (business?.business_name || 'ARVIKA Resin & Design');
   const bizGstin = kind === 'invoice' ? (doc as InvoiceRecord).business_gstin_snapshot : (gstEnabled ? business?.gstin : null);
   const bizAddr = kind === 'invoice'
@@ -39,21 +50,42 @@ export function PrintDocumentModal(props: {
   const totalAreaMilli = kind === 'quotation' ? ((doc as QuotationRecord).total_area_milli_sqft || 0) : 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-start justify-center overflow-y-auto p-6 print-only-container">
+    <div
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-[1px] flex items-start justify-center overflow-y-auto p-6 print-modal-backdrop"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       {/* Always white A4 paper background regardless of app dark mode */}
-      <div className="bg-white text-slate-900 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden print-only-container">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${kind === 'invoice' ? 'Invoice' : 'Quotation'} ${docNumber} print preview`}
+        className="bg-white text-slate-900 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden print-only-container"
+      >
         {/* Top Accent Rule */}
         <div className="h-1.5 w-full" style={{ backgroundColor: brandPrimary }} />
 
         <div className="p-8 space-y-6 print-sheet-body">
-          <div className="flex items-center justify-between gap-2 no-print pb-2 border-b border-slate-200">
-            <span className="text-xs font-medium text-slate-500">A4 Portrait Print Preview · White Paper Preserved</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 no-print pb-2 border-b border-slate-200">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xs font-medium text-slate-500">A4 Portrait Print Preview · White Paper Preserved</span>
+              {kind === 'quotation' && materialEstimates.length > 0 && (
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeInternalMaterials}
+                    onChange={(e) => setIncludeInternalMaterials(e.target.checked)}
+                  />
+                  <span>Include Internal Material Estimates</span>
+                </label>
+              )}
+            </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg text-white cursor-pointer"
-                style={{ backgroundColor: brandDark }}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-sm font-medium rounded-lg text-white bg-slate-900 hover:bg-slate-800 cursor-pointer"
               >
                 <Printer size={15} />
                 <span>Print A4</span>
@@ -61,6 +93,7 @@ export function PrintDocumentModal(props: {
               <button
                 type="button"
                 onClick={onClose}
+                aria-label="Close print preview"
                 className="inline-flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-100 cursor-pointer"
               >
                 <X size={15} />
@@ -92,19 +125,25 @@ export function PrintDocumentModal(props: {
 
             <div className="text-right shrink-0">
               <span
-                className="inline-block text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded"
-                style={{ backgroundColor: `${brandPrimary}18`, color: brandDark }}
+                className="inline-block text-xs font-bold uppercase tracking-widest px-2.5 py-1 rounded bg-slate-100 text-slate-900 border"
+                style={{ borderColor: brandPrimary }}
               >
                 {kind === 'invoice' ? (gstEnabled ? 'Tax Invoice' : 'Invoice') : 'Quotation'}
               </span>
               <p className="text-base font-mono font-bold mt-2 text-slate-900">{docNumber}</p>
               <p className="text-xs text-slate-600 tabular-nums mt-0.5">Date: {docDate}</p>
+              {validUntil && (
+                <p className="text-xs text-slate-600 tabular-nums mt-0.5">Valid Until: {validUntil}</p>
+              )}
+              {dueDate && (
+                <p className="text-xs text-slate-600 tabular-nums mt-0.5">Due Date: {dueDate}</p>
+              )}
               <p className="text-[11px] uppercase font-semibold text-slate-700 mt-1">Status: {doc.status}</p>
             </div>
           </div>
 
           {/* Customer Block */}
-          <div className="text-sm bg-slate-50 border border-slate-200 rounded-xl p-4">
+          <div className="text-sm bg-slate-50 border border-slate-200 rounded-xl p-4 print-avoid-break">
             <p className="text-[10px] font-bold uppercase tracking-widest text-slate-500">Bill To</p>
             <p className="font-bold text-slate-900 mt-1">{doc.customer_name_snapshot}</p>
             {doc.customer_address_snapshot && <p className="text-xs text-slate-600 mt-0.5">{doc.customer_address_snapshot}</p>}
@@ -195,17 +234,23 @@ export function PrintDocumentModal(props: {
           </table>
 
           {/* Totals Box */}
-          <div className="flex justify-end">
+          <div className="flex justify-end print-avoid-break">
             <div className="w-80 text-xs space-y-1.5 border border-slate-200 rounded-xl p-4 bg-slate-50">
               <div className="flex justify-between tabular-nums">
                 <span className="text-slate-600">Subtotal</span>
                 <span className="font-medium">{formatINR(doc.subtotal_paise)}</span>
               </div>
               {doc.discount_paise > 0 && (
-                <div className="flex justify-between tabular-nums">
-                  <span className="text-slate-600">Discount</span>
-                  <span className="font-medium">-{formatINR(doc.discount_paise)}</span>
-                </div>
+                <>
+                  <div className="flex justify-between tabular-nums">
+                    <span className="text-slate-600">Discount</span>
+                    <span className="font-medium">-{formatINR(doc.discount_paise)}</span>
+                  </div>
+                  <div className="flex justify-between tabular-nums border-t border-slate-200 pt-1">
+                    <span className="text-slate-700 font-medium">Taxable Amount</span>
+                    <span className="font-semibold text-slate-900">{formatINR(doc.taxable_paise)}</span>
+                  </div>
+                </>
               )}
               {gstEnabled && doc.cgst_paise > 0 && (
                 <div className="flex justify-between tabular-nums">
@@ -225,10 +270,7 @@ export function PrintDocumentModal(props: {
                   <span className="font-medium">{formatINR(doc.igst_paise)}</span>
                 </div>
               )}
-              <div
-                className="flex justify-between text-sm font-bold border-t border-slate-300 pt-2 tabular-nums"
-                style={{ color: brandDark }}
-              >
+              <div className="flex justify-between text-sm font-bold border-t border-slate-300 pt-2 tabular-nums text-slate-900">
                 <span>Grand Total</span>
                 <span>{formatINR(doc.total_paise)}</span>
               </div>
@@ -248,7 +290,7 @@ export function PrintDocumentModal(props: {
           </div>
 
           {kind === 'invoice' && payments.length > 0 && (
-            <div className="border-t border-slate-200 pt-3 text-xs text-slate-700 space-y-1">
+            <div className="border-t border-slate-200 pt-3 text-xs text-slate-700 space-y-1 print-avoid-break">
               <p className="font-semibold text-slate-900">Payment History</p>
               <ul className="space-y-0.5">
                 {payments.map((p) => (
@@ -261,9 +303,9 @@ export function PrintDocumentModal(props: {
             </div>
           )}
 
-          {kind === 'quotation' && materialEstimates.length > 0 && (
-            <div className="border-t border-slate-200 pt-3 text-xs text-slate-600">
-              <p className="font-semibold text-slate-800 mb-1">Material Consumption Estimate (Reference)</p>
+          {kind === 'quotation' && includeInternalMaterials && materialEstimates.length > 0 && (
+            <div className="border-t border-slate-200 pt-3 text-xs text-slate-600 print-avoid-break">
+              <p className="font-semibold text-slate-800 mb-1">Material Consumption Estimate (Internal Reference)</p>
               <ul className="list-disc pl-5 space-y-0.5">
                 {materialEstimates.map((mat, idx) => (
                   <li key={mat.id || idx} className="tabular-nums">
@@ -276,7 +318,7 @@ export function PrintDocumentModal(props: {
           )}
 
           {(doc.notes || doc.terms) && (
-            <div className="border-t border-slate-200 pt-3 text-xs text-slate-600 space-y-1">
+            <div className="border-t border-slate-200 pt-3 text-xs text-slate-600 space-y-1 print-avoid-break">
               {doc.notes && (
                 <p>
                   <strong className="text-slate-800">Notes:</strong> {doc.notes}

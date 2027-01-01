@@ -1,9 +1,9 @@
-; ARVIKA Business Management Software — Phase 0 Inno Setup Script
+; ARVIKA Business Management Software — Inno Setup Script
 ; Active database is stored in %LOCALAPPDATA%\ARVIKA\data (NOT in install directory).
 ; Normal uninstall does NOT delete user data.
 
 #define MyAppName "ARVIKA"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "2.1.0"
 #define MyAppPublisher "ARVIKA"
 #define MyAppExeName "ARVIKA.cmd"
 
@@ -15,7 +15,7 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 OutputDir=output
-OutputBaseFilename=ARVIKA-Phase0-Setup
+OutputBaseFilename=ARVIKA-Setup
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=lowest

@@ -1,56 +1,31 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { BarChart3, Building2, Database, Download, Palette, Printer, Tags } from 'lucide-react';
+import { BarChart3, Building2, Check, Database, Download, Palette, Pencil, Printer, Tags, X } from 'lucide-react';
 import {
   api,
   formatINR,
   type BackupEntry,
   type BusinessProfile,
   type CategoryRecord,
-  type InvoiceRecord,
-  type PaymentRecord,
   type UnitRecord
 } from '../api';
+import { csvCell, formatFileSize, getLocalDateString, getLocalMonthStartString } from '../utils/formatters';
 import { LogoUploader } from './branding/LogoUploader';
 import { ThemeCustomizer } from './branding/ThemeCustomizer';
 import { ThemePreview } from './branding/ThemePreview';
+import type { ReportPrintState, SalesReportData } from './PrintReportModal';
 import { ConfirmDialog } from './ui/Modal';
-import { Badge, Button, Card, EmptyState, Input, PageHeader } from './ui/Primitives';
-
-function csvCell(val: string | number | null | undefined): string {
-  const s = String(val ?? '');
-  return `"${s.replace(/"/g, '""')}"`;
-}
+import { Alert, Badge, Button, Card, EmptyState, Input, PageHeader } from './ui/Primitives';
 
 export function ReportsView(props: {
   gstEnabled: boolean;
+  onPrintReport: (state: ReportPrintState) => void;
   onError: (msg: string) => void;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
-  const [from, setFrom] = useState(new Date().toISOString().slice(0, 7) + '-01');
-  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(getLocalMonthStartString());
+  const [to, setTo] = useState(getLocalDateString());
   const [loading, setLoading] = useState(false);
   const [sectionTab, setSectionTab] = useState<'sales' | 'payments' | 'outstanding'>('sales');
-  const [report, setReport] = useState<{
-    from: string;
-    to: string;
-    summary: {
-      invoice_count: number;
-      taxable_paise: number;
-      cgst_paise: number;
-      sgst_paise: number;
-      igst_paise: number;
-      total_paise: number;
-      paid_paise: number;
-      balance_paise: number;
-    };
-    invoices: InvoiceRecord[];
-    payments: PaymentRecord[];
-    payment_summary: {
-      payment_count: number;
-      total_collected_paise: number;
-    };
-    outstanding_invoices: InvoiceRecord[];
-  } | null>(null);
+  const [report, setReport] = useState<SalesReportData | null>(null);
 
   const fetchReport = useCallback(
     async (f: string, t: string) => {
@@ -80,14 +55,14 @@ export function ReportsView(props: {
   }
 
   function applyQuickRange(days: number | 'month' | 'all') {
-    const end = new Date().toISOString().slice(0, 10);
-    let start = end.slice(0, 7) + '-01';
+    const end = getLocalDateString();
+    let start = getLocalMonthStartString();
     if (days === 'all') {
       start = '2020-01-01';
     } else if (typeof days === 'number') {
       const d = new Date();
       d.setDate(d.getDate() - days);
-      start = d.toISOString().slice(0, 10);
+      start = getLocalDateString(d);
     }
     setFrom(start);
     setTo(end);
@@ -115,32 +90,54 @@ export function ReportsView(props: {
       }
     } else {
       const list = sectionTab === 'outstanding' ? report.outstanding_invoices : report.invoices;
-      rows.push(
-        ['Invoice Number', 'Date', 'Customer', 'Status', 'Total (INR)', 'Paid (INR)', 'Balance Due (INR)']
-          .map(csvCell)
-          .join(',')
-      );
-      for (const inv of list) {
-        rows.push(
-          [
-            inv.invoice_number,
-            inv.invoice_date,
-            inv.customer_name_snapshot,
-            inv.status,
-            (inv.total_paise / 100).toFixed(2),
-            (inv.amount_paid_paise / 100).toFixed(2),
-            (inv.balance_due_paise / 100).toFixed(2)
+      const includeGstCols = sectionTab === 'sales' && props.gstEnabled;
+      const header = includeGstCols
+        ? [
+            'Invoice Number',
+            'Date',
+            'Customer',
+            'Status',
+            'Taxable (INR)',
+            'CGST (INR)',
+            'SGST (INR)',
+            'IGST (INR)',
+            'Total (INR)',
+            'Paid (INR)',
+            'Balance Due (INR)'
           ]
-            .map(csvCell)
-            .join(',')
-        );
+        : ['Invoice Number', 'Date', 'Customer', 'Status', 'Total (INR)', 'Paid (INR)', 'Balance Due (INR)'];
+      rows.push(header.map(csvCell).join(','));
+      for (const inv of list) {
+        const baseCols = [
+          inv.invoice_number,
+          inv.invoice_date,
+          inv.customer_name_snapshot,
+          inv.status
+        ];
+        const gstCols = includeGstCols
+          ? [
+              (inv.taxable_paise / 100).toFixed(2),
+              (inv.cgst_paise / 100).toFixed(2),
+              (inv.sgst_paise / 100).toFixed(2),
+              (inv.igst_paise / 100).toFixed(2)
+            ]
+          : [];
+        const tailCols = [
+          (inv.total_paise / 100).toFixed(2),
+          (inv.amount_paid_paise / 100).toFixed(2),
+          (inv.balance_due_paise / 100).toFixed(2)
+        ];
+        rows.push([...baseCols, ...gstCols, ...tailCols].map(csvCell).join(','));
       }
     }
     const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `arvika-${sectionTab}-report-${report.from}-to-${report.to}.csv`;
+    a.download =
+      sectionTab === 'outstanding'
+        ? `arvika-outstanding-invoices-as-of-${getLocalDateString()}.csv`
+        : `arvika-${sectionTab}-report-${report.from}-to-${report.to}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -160,7 +157,12 @@ export function ReportsView(props: {
                 <Download size={14} />
                 <span>Export CSV</span>
               </Button>
-              <Button type="button" variant="secondary" size="sm" onClick={() => window.print()}>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => props.onPrintReport({ report, sectionTab, gstEnabled: props.gstEnabled })}
+              >
                 <Printer size={14} />
                 <span>Print Report</span>
               </Button>
@@ -287,7 +289,7 @@ export function ReportsView(props: {
                       {report.invoices.map((inv) => (
                         <tr key={inv.id} className="themed-row border-b transition-colors" style={{ borderColor: 'var(--border-color)' }}>
                           <td className="py-3 px-4 font-mono text-xs">{inv.invoice_number}</td>
-                          <td className="py-3 px-4 text-xs" style={{ color: 'var(--text-secondary)' }}>{inv.invoice_date}</td>
+                          <td className="py-3 px-4 text-xs tabular-nums" style={{ color: 'var(--text-secondary)' }}>{inv.invoice_date}</td>
                           <td className="py-3 px-4 font-medium">{inv.customer_name_snapshot}</td>
                           <td className="py-3 px-4">
                             <Badge tone={inv.status === 'paid' ? 'success' : inv.status === 'partial' ? 'warning' : 'secondary'}>
@@ -347,8 +349,11 @@ export function ReportsView(props: {
 
           {sectionTab === 'outstanding' && (
             <Card padding="p-0" className="overflow-hidden">
-              <div className="px-5 py-3.5 border-b" style={{ borderColor: 'var(--border-color)' }}>
+              <div className="px-5 py-3.5 border-b flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--border-color)' }}>
                 <h3 className="text-sm font-semibold">All Open / Outstanding Invoices ({report.outstanding_invoices.length})</h3>
+                <span className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  Includes all unpaid &amp; partial invoices regardless of period filter
+                </span>
               </div>
               {report.outstanding_invoices.length === 0 ? (
                 <p className="text-xs p-5" style={{ color: 'var(--text-secondary)' }}>No unpaid or partial invoices remaining.</p>
@@ -407,21 +412,30 @@ export function SettingsView(props: {
   backupsDir: string;
   backups: BackupEntry[];
   onReloadAll: () => Promise<void>;
+  onRequiresRelogin: () => Promise<void>;
   onError: (msg: string) => void;
   onNotice: (msg: string) => void;
 }) {
   const [subTab, setSubTab] = useState<SettingsTab>('branding');
   const [newCatName, setNewCatName] = useState('');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
+  const [editingCatName, setEditingCatName] = useState('');
   const [newUnitCode, setNewUnitCode] = useState('');
   const [newUnitName, setNewUnitName] = useState('');
+  const [editingUnitId, setEditingUnitId] = useState<string | null>(null);
+  const [editingUnitCode, setEditingUnitCode] = useState('');
+  const [editingUnitName, setEditingUnitName] = useState('');
   const [savingBiz, setSavingBiz] = useState(false);
   const [busyCat, setBusyCat] = useState(false);
   const [busyUnit, setBusyUnit] = useState(false);
   const [busyBackup, setBusyBackup] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState('');
   const [busyRestore, setBusyRestore] = useState(false);
   const [deleteCatTarget, setDeleteCatTarget] = useState<CategoryRecord | null>(null);
+  const [deleteCatError, setDeleteCatError] = useState('');
   const [deleteUnitTarget, setDeleteUnitTarget] = useState<UnitRecord | null>(null);
+  const [deleteUnitError, setDeleteUnitError] = useState('');
 
   const tabs: Array<{ id: SettingsTab; label: string; icon: typeof Building2 }> = [
     { id: 'branding', label: 'Branding & Appearance', icon: Palette },
@@ -432,18 +446,56 @@ export function SettingsView(props: {
 
   async function confirmRestore() {
     if (!restoreTarget) return;
+    setRestoreError('');
     setBusyRestore(true);
     try {
       const r = await api.restoreBackup(restoreTarget);
-      props.onNotice(`Restored ${r.restored.restoredFrom} (integrity: ${r.restored.integrityCheck}).`);
+      const needsRelogin = Boolean(r.requiresRelogin ?? r.restored?.requiresRelogin);
       setRestoreTarget(null);
+      if (needsRelogin) {
+        await props.onRequiresRelogin();
+        return;
+      }
+      props.onNotice(`Restored ${r.restored.restoredFrom} (integrity: ${r.restored.integrityCheck}).`);
       await props.onReloadAll();
     } catch (err) {
-      props.onError(err instanceof Error ? err.message : 'Restore failed');
+      setRestoreError(err instanceof Error ? err.message : 'Restore failed');
     } finally {
       setBusyRestore(false);
     }
   }
+
+  async function saveCategoryEdit(id: string) {
+    props.onError('');
+    setBusyCat(true);
+    try {
+      await api.updateCategory(id, { name: editingCatName });
+      setEditingCatId(null);
+      props.onNotice('Category updated.');
+      await props.onReloadAll();
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : 'Failed to update category');
+    } finally {
+      setBusyCat(false);
+    }
+  }
+
+  async function saveUnitEdit(id: string) {
+    props.onError('');
+    setBusyUnit(true);
+    try {
+      await api.updateUnit(id, { code: editingUnitCode, name: editingUnitName });
+      setEditingUnitId(null);
+      props.onNotice('Unit updated.');
+      await props.onReloadAll();
+    } catch (err) {
+      props.onError(err instanceof Error ? err.message : 'Failed to update unit');
+    } finally {
+      setBusyUnit(false);
+    }
+  }
+
+  const gstCheckedWithoutGstin = Boolean(props.bizForm.gst_enabled) && !(props.bizForm.gstin || '').trim();
 
   return (
     <div className="space-y-5">
@@ -493,6 +545,11 @@ export function SettingsView(props: {
                   GST remains disabled while GSTIN is blank. Invoices and A4 prints follow these settings.
                 </p>
               </div>
+              {gstCheckedWithoutGstin && (
+                <Alert tone="warning">
+                  GST Billing is enabled, but GSTIN is currently blank. Enter a 15-character GSTIN to activate GST fields on invoices and prints.
+                </Alert>
+              )}
               <form
                 onSubmit={async (e) => {
                   setSavingBiz(true);
@@ -530,10 +587,11 @@ export function SettingsView(props: {
                   <Input label="GSTIN (required only when GST enabled)" maxLength={15} value={props.bizForm.gstin || ''} onChange={(e) => props.setBizForm((p) => ({ ...p, gstin: e.target.value }))} />
                 </div>
                 <div className="md:col-span-3">
-                  <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
+                  <label htmlFor="biz-terms" className="block text-xs font-medium mb-1" style={{ color: 'var(--text-secondary)' }}>
                     Default Terms &amp; Conditions
                   </label>
                   <textarea
+                    id="biz-terms"
                     rows={2}
                     value={props.bizForm.terms_and_conditions || ''}
                     onChange={(e) => props.setBizForm((p) => ({ ...p, terms_and_conditions: e.target.value }))}
@@ -554,6 +612,7 @@ export function SettingsView(props: {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    props.onError('');
                     setBusyCat(true);
                     try {
                       await api.createCategory({ name: newCatName });
@@ -568,21 +627,75 @@ export function SettingsView(props: {
                   }}
                   className="flex gap-2"
                 >
-                  <Input required placeholder="Category name" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} />
+                  <Input required aria-label="New category name" placeholder="Category name" value={newCatName} onChange={(e) => setNewCatName(e.target.value)} />
                   <Button type="submit" size="sm" disabled={busyCat}>{busyCat ? 'Adding...' : 'Add'}</Button>
                 </form>
-                <ul className="text-sm divide-y" style={{ borderColor: 'var(--border-color)' }}>
-                  {props.categories.map((c) => (
-                    <li key={c.id} className="py-2 flex justify-between items-center">
-                      <span>{c.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteCatTarget(c)}
-                        className="text-xs hover:underline cursor-pointer"
-                        style={{ color: 'var(--status-danger)' }}
-                      >
-                        Delete
-                      </button>
+                <ul className="text-sm">
+                  {props.categories.map((c, idx) => (
+                    <li
+                      key={c.id}
+                      className={`py-2 flex justify-between items-center gap-2 ${idx < props.categories.length - 1 ? 'border-b' : ''}`}
+                      style={{ borderColor: 'var(--border-color)' }}
+                    >
+                      {editingCatId === c.id ? (
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            aria-label="Edit category name"
+                            value={editingCatName}
+                            onChange={(e) => setEditingCatName(e.target.value)}
+                            className="themed-input flex-1 rounded-lg px-2.5 py-1 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyCat}
+                            aria-label={`Save category ${c.name}`}
+                            onClick={() => void saveCategoryEdit(c.id)}
+                            className="p-1 rounded hover:opacity-80 cursor-pointer"
+                            style={{ color: 'var(--status-success)' }}
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Cancel category edit"
+                            onClick={() => setEditingCatId(null)}
+                            className="p-1 rounded hover:opacity-80 cursor-pointer"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="truncate">{c.name}</span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={`Rename category ${c.name}`}
+                              onClick={() => {
+                                setEditingCatId(c.id);
+                                setEditingCatName(c.name);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs hover:underline cursor-pointer"
+                              style={{ color: 'var(--brand-primary-text)' }}
+                            >
+                              <Pencil size={12} />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteCatError('');
+                                setDeleteCatTarget(c);
+                              }}
+                              className="text-xs hover:underline cursor-pointer"
+                              style={{ color: 'var(--status-danger)' }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -593,6 +706,7 @@ export function SettingsView(props: {
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
+                    props.onError('');
                     setBusyUnit(true);
                     try {
                       await api.createUnit({ code: newUnitCode, name: newUnitName });
@@ -608,22 +722,85 @@ export function SettingsView(props: {
                   }}
                   className="flex gap-2"
                 >
-                  <div className="w-24"><Input required placeholder="Code" value={newUnitCode} onChange={(e) => setNewUnitCode(e.target.value)} /></div>
-                  <Input required placeholder="Unit Name" value={newUnitName} onChange={(e) => setNewUnitName(e.target.value)} />
+                  <div className="w-24"><Input required aria-label="New unit code" placeholder="Code" value={newUnitCode} onChange={(e) => setNewUnitCode(e.target.value)} /></div>
+                  <Input required aria-label="New unit name" placeholder="Unit Name" value={newUnitName} onChange={(e) => setNewUnitName(e.target.value)} />
                   <Button type="submit" size="sm" disabled={busyUnit}>{busyUnit ? 'Adding...' : 'Add'}</Button>
                 </form>
-                <ul className="text-sm divide-y max-h-60 overflow-y-auto" style={{ borderColor: 'var(--border-color)' }}>
-                  {props.units.map((u) => (
-                    <li key={u.id} className="py-2 flex justify-between items-center">
-                      <span><strong>{u.code}</strong> — {u.name}</span>
-                      <button
-                        type="button"
-                        onClick={() => setDeleteUnitTarget(u)}
-                        className="text-xs hover:underline cursor-pointer"
-                        style={{ color: 'var(--status-danger)' }}
-                      >
-                        Delete
-                      </button>
+                <ul className="text-sm max-h-60 overflow-y-auto">
+                  {props.units.map((u, idx) => (
+                    <li
+                      key={u.id}
+                      className={`py-2 flex justify-between items-center gap-2 ${idx < props.units.length - 1 ? 'border-b' : ''}`}
+                      style={{ borderColor: 'var(--border-color)' }}
+                    >
+                      {editingUnitId === u.id ? (
+                        <div className="flex-1 flex items-center gap-2">
+                          <input
+                            aria-label="Edit unit code"
+                            value={editingUnitCode}
+                            onChange={(e) => setEditingUnitCode(e.target.value)}
+                            className="themed-input w-20 rounded-lg px-2 py-1 text-xs font-mono"
+                          />
+                          <input
+                            aria-label="Edit unit name"
+                            value={editingUnitName}
+                            onChange={(e) => setEditingUnitName(e.target.value)}
+                            className="themed-input flex-1 rounded-lg px-2.5 py-1 text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyUnit}
+                            aria-label={`Save unit ${u.code}`}
+                            onClick={() => void saveUnitEdit(u.id)}
+                            className="p-1 rounded hover:opacity-80 cursor-pointer"
+                            style={{ color: 'var(--status-success)' }}
+                          >
+                            <Check size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Cancel unit edit"
+                            onClick={() => setEditingUnitId(null)}
+                            className="p-1 rounded hover:opacity-80 cursor-pointer"
+                            style={{ color: 'var(--text-secondary)' }}
+                          >
+                            <X size={14} />
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="truncate">
+                            <strong>{u.code}</strong> — {u.name}
+                          </span>
+                          <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              aria-label={`Edit unit ${u.code}`}
+                              onClick={() => {
+                                setEditingUnitId(u.id);
+                                setEditingUnitCode(u.code);
+                                setEditingUnitName(u.name);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs hover:underline cursor-pointer"
+                              style={{ color: 'var(--brand-primary-text)' }}
+                            >
+                              <Pencil size={12} />
+                              <span>Edit</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDeleteUnitError('');
+                                setDeleteUnitTarget(u);
+                              }}
+                              className="text-xs hover:underline cursor-pointer"
+                              style={{ color: 'var(--status-danger)' }}
+                            >
+                              Delete
+                            </button>
+                          </div>
+                        </>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -645,6 +822,7 @@ export function SettingsView(props: {
                   size="sm"
                   disabled={busyBackup}
                   onClick={async () => {
+                    props.onError('');
                     setBusyBackup(true);
                     try {
                       const r = await api.createBackup();
@@ -661,16 +839,36 @@ export function SettingsView(props: {
                 </Button>
               </div>
               {props.backups.length === 0 ? (
-                <EmptyState title="No backups yet" description="Create an online WAL-safe SQLite backup anytime." />
+                <EmptyState
+                  icon={<Database size={18} />}
+                  title="No backups yet"
+                  description="Create an online WAL-safe SQLite backup anytime. Each backup preserves your customers, catalog, quotations, invoices, payments, logo, and theme settings."
+                />
               ) : (
-                <ul className="divide-y text-xs" style={{ borderColor: 'var(--border-color)' }}>
-                  {props.backups.map((b) => (
-                    <li key={b.filename} className="py-2.5 flex justify-between items-center gap-3">
-                      <div>
-                        <span className="font-mono font-medium">{b.filename}</span>
-                        <span className="ml-2" style={{ color: 'var(--text-secondary)' }}>({b.sizeBytes} bytes)</span>
+                <ul className="text-xs">
+                  {props.backups.map((b, idx) => (
+                    <li
+                      key={b.filename}
+                      className={`py-2.5 flex flex-wrap justify-between items-center gap-3 ${
+                        idx < props.backups.length - 1 ? 'border-b' : ''
+                      }`}
+                      style={{ borderColor: 'var(--border-color)' }}
+                    >
+                      <div className="min-w-0">
+                        <p className="font-mono font-medium truncate">{b.filename}</p>
+                        <p className="mt-0.5 tabular-nums" style={{ color: 'var(--text-secondary)' }}>
+                          {formatFileSize(b.sizeBytes)} · Created {b.createdAt}
+                        </p>
                       </div>
-                      <Button type="button" size="sm" variant="secondary" onClick={() => setRestoreTarget(b.filename)}>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => {
+                          setRestoreError('');
+                          setRestoreTarget(b.filename);
+                        }}
+                      >
                         Restore
                       </Button>
                     </li>
@@ -685,13 +883,18 @@ export function SettingsView(props: {
       <ConfirmDialog
         open={Boolean(deleteCatTarget)}
         title="Delete Category"
-        description={`Delete category "${deleteCatTarget?.name}"? Catalog items in this category will remain with no category assigned.`}
+        description={`Delete category "${deleteCatTarget?.name}"? Categories actively referenced by catalog products or services cannot be deleted until reassigned.`}
         confirmLabel="Delete Category"
         danger
         busy={busyCat}
-        onCancel={() => setDeleteCatTarget(null)}
+        error={deleteCatError}
+        onCancel={() => {
+          setDeleteCatError('');
+          setDeleteCatTarget(null);
+        }}
         onConfirm={async () => {
           if (!deleteCatTarget) return;
+          setDeleteCatError('');
           setBusyCat(true);
           try {
             await api.deleteCategory(deleteCatTarget.id);
@@ -699,7 +902,7 @@ export function SettingsView(props: {
             setDeleteCatTarget(null);
             await props.onReloadAll();
           } catch (err) {
-            props.onError(err instanceof Error ? err.message : 'Failed to delete category');
+            setDeleteCatError(err instanceof Error ? err.message : 'Failed to delete category');
           } finally {
             setBusyCat(false);
           }
@@ -709,13 +912,18 @@ export function SettingsView(props: {
       <ConfirmDialog
         open={Boolean(deleteUnitTarget)}
         title="Delete Measurement Unit"
-        description={`Delete unit "${deleteUnitTarget?.code} — ${deleteUnitTarget?.name}"?`}
+        description={`Delete unit "${deleteUnitTarget?.code} — ${deleteUnitTarget?.name}"? Units actively referenced by catalog items cannot be deleted until reassigned.`}
         confirmLabel="Delete Unit"
         danger
         busy={busyUnit}
-        onCancel={() => setDeleteUnitTarget(null)}
+        error={deleteUnitError}
+        onCancel={() => {
+          setDeleteUnitError('');
+          setDeleteUnitTarget(null);
+        }}
         onConfirm={async () => {
           if (!deleteUnitTarget) return;
+          setDeleteUnitError('');
           setBusyUnit(true);
           try {
             await api.deleteUnit(deleteUnitTarget.id);
@@ -723,7 +931,7 @@ export function SettingsView(props: {
             setDeleteUnitTarget(null);
             await props.onReloadAll();
           } catch (err) {
-            props.onError(err instanceof Error ? err.message : 'Failed to delete unit');
+            setDeleteUnitError(err instanceof Error ? err.message : 'Failed to delete unit');
           } finally {
             setBusyUnit(false);
           }
@@ -736,7 +944,11 @@ export function SettingsView(props: {
         description={`Restore database from "${restoreTarget}"? A verified safety backup of your current database will be created automatically before replacement.`}
         confirmLabel="Restore Backup"
         busy={busyRestore}
-        onCancel={() => setRestoreTarget(null)}
+        error={restoreError}
+        onCancel={() => {
+          setRestoreError('');
+          setRestoreTarget(null);
+        }}
         onConfirm={confirmRestore}
       />
     </div>

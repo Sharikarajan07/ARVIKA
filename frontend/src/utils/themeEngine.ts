@@ -399,16 +399,20 @@ export function extractPaletteFromRgba(
       return bScore - aScore;
     });
 
-  // Pick Primary (for metallic gold 24..58 deg, normalize cleanly into #D6A747 family rather than mustard/brown)
+  // Pick Primary (for metallic gold 34..54 deg, normalize cleanly into #D6A747 family rather than mustard/brown)
   const primaryCluster = chromatic[0] || merged.find((c) => !isPaddingBg(c) && c.hsl.l > 0.18) || merged[0];
   const pHsl = primaryCluster.hsl;
-  const isWarmGoldHue = pHsl.h >= 24 && pHsl.h <= 58;
+  const isWarmGoldHue = pHsl.h >= 34 && pHsl.h <= 54;
   const primaryHex =
     chromatic.length > 0
       ? hslToHex({
           h: pHsl.h,
           s: isWarmGoldHue ? Math.max(0.56, Math.min(0.76, pHsl.s)) : Math.max(0.48, Math.min(0.9, pHsl.s)),
-          l: isWarmGoldHue ? Math.max(0.5, Math.min(0.58, pHsl.l)) : Math.max(0.36, Math.min(0.54, pHsl.l))
+          l: isWarmGoldHue
+            ? Math.max(0.5, Math.min(0.58, pHsl.l))
+            : pHsl.h >= 24 && pHsl.h < 34
+              ? Math.max(0.44, Math.min(0.56, pHsl.l))
+              : Math.max(0.36, Math.min(0.54, pHsl.l))
         })
       : hslToHex({ h: pHsl.h, s: 0.15, l: 0.38 });
 
@@ -512,7 +516,7 @@ export function extractPaletteFromRgba(
     dark: darkHex,
     light: lightHex,
     neutral: neutralHex,
-    sidebar: '#11151d'
+    sidebar: darkHex
   };
 }
 
@@ -603,10 +607,17 @@ export interface ThemeCssVariables {
   '--border-color': string;
   '--sidebar-background': string;
   '--sidebar-surface': string;
+  '--sidebar-border': string;
+  '--sidebar-hover': string;
   '--sidebar-text': string;
   '--sidebar-muted': string;
   '--sidebar-active-bg': string;
   '--sidebar-active-text': string;
+  '--banner-pill-bg': string;
+  '--banner-pill-text': string;
+  '--banner-pill-border': string;
+  '--focus-ring': string;
+  '--backdrop-bg': string;
   '--status-success': string;
   '--status-success-soft': string;
   '--status-warning': string;
@@ -624,7 +635,7 @@ export function buildThemeTokens(
 ): ThemeCssVariables {
   const rawPrimary = normalizeHex(palette.primary, '#d6a747');
   const pHsl = rgbToHsl(hexToRgb(rawPrimary));
-  const isWarmGold = pHsl.h >= 24 && pHsl.h <= 58;
+  const isWarmGold = pHsl.h >= 34 && pHsl.h <= 54;
 
   // Preserve refined gold (e.g. #d6a747) cleanly while ensuring dark/shaded amber uploads don't stay muddy brown
   const adjustedPrimary = isWarmGold
@@ -754,12 +765,12 @@ export function buildThemeTokens(
   const sRgb = hexToRgb(secondary);
   const softAlpha = mode === 'dark' ? 0.16 : 0.13;
 
-  // Secondary button tokens: dark slate + gold-tinted border in Dark; white + near-black text in Light
-  const btnSecondaryBg = mode === 'dark' ? surfaceBg : '#ffffff';
+  // Secondary button tokens: elevated surfaceMuted + gold-tinted border in Dark; white + near-black text in Light
+  const btnSecondaryBg = mode === 'dark' ? surfaceMuted : '#ffffff';
   const btnSecondaryFg = mode === 'dark' ? textPrimary : '#0b0d12';
   const btnSecondaryBorder =
     mode === 'dark' ? `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.42)` : borderColor;
-  const btnSecondaryHover = mode === 'dark' ? surfaceMuted : tableRowHover;
+  const btnSecondaryHover = tableRowHover;
 
   const chartAccent =
     getContrastRatio(surfaceBg, accent) >= 3.0
@@ -801,10 +812,17 @@ export function buildThemeTokens(
     '--border-color': borderColor,
     '--sidebar-background': sidebarBg,
     '--sidebar-surface': sidebarIsDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(11, 13, 18, 0.06)',
+    '--sidebar-border': sidebarIsDark ? 'rgba(255, 255, 255, 0.1)' : 'rgba(11, 13, 18, 0.12)',
+    '--sidebar-hover': sidebarIsDark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(11, 13, 18, 0.08)',
     '--sidebar-text': sidebarFg,
     '--sidebar-muted': sidebarMuted,
     '--sidebar-active-bg': adjustedPrimary,
     '--sidebar-active-text': pickReadableForeground(adjustedPrimary, '#0b0d12'),
+    '--banner-pill-bg': sidebarIsDark ? 'rgba(244, 229, 191, 0.14)' : 'rgba(11, 13, 18, 0.08)',
+    '--banner-pill-text': sidebarIsDark ? champagne : sidebarFg,
+    '--banner-pill-border': sidebarIsDark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(11, 13, 18, 0.16)',
+    '--focus-ring': `rgba(${pRgb.r}, ${pRgb.g}, ${pRgb.b}, 0.28)`,
+    '--backdrop-bg': 'rgba(11, 13, 18, 0.58)',
     '--status-success': mode === 'dark' ? '#34d399' : '#047857',
     '--status-success-soft': mode === 'dark' ? 'rgba(52, 211, 153, 0.16)' : 'rgba(5, 150, 105, 0.12)',
     '--status-warning': mode === 'dark' ? '#fbbf24' : '#b45309',

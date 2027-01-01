@@ -44,11 +44,18 @@ export interface CalculatedMaterialEstimate {
 const MILLI_INCHES_PER_INCH = 1000n;
 const MILLI_INCHES_PER_FOOT = 12000n;
 const SQ_MILLI_INCHES_PER_SQFT = 144_000_000n; // 12000 * 12000
+const MAX_DIMENSION_FT = 1_000_000n;
+const MAX_DIMENSION_MILLI_IN = MAX_DIMENSION_FT * MILLI_INCHES_PER_FOOT;
+const MAX_QUANTITY_MILLI = 1_000_000_000n; // 1,000,000.000
+const MAX_SAFE_MILLI = BigInt(Number.MAX_SAFE_INTEGER);
 
 /**
  * Parses a non-negative decimal string with up to 3 decimal places into integer milli-units.
  */
 export function parseDecimalToMilli(value: number | string, label: string): bigint {
+  if (typeof value === 'number' && !Number.isFinite(value)) {
+    throw new Error(`${label} must be a finite non-negative number`);
+  }
   const str = typeof value === 'number' ? String(value) : value.trim();
   if (!/^\d+(\.\d{1,3})?$/.test(str)) {
     throw new Error(`${label} must be a non-negative number with up to 3 decimal places`);
@@ -69,6 +76,9 @@ function toMilliInches(
       throw new Error(`${label} must be greater than 0`);
     }
     const milliInches = milliFt * 12n;
+    if (milliInches > MAX_DIMENSION_MILLI_IN) {
+      throw new Error(`${label} cannot exceed 1,000,000 ft`);
+    }
     const whole = milliFt / 1000n;
     const frac = String(milliFt % 1000n).padStart(3, '0').replace(/0+$/, '');
     return {
@@ -78,6 +88,9 @@ function toMilliInches(
   }
 
   if (unitMode === 'ft_in') {
+    if (typeof ftVal === 'number' && (!Number.isFinite(ftVal) || !Number.isInteger(ftVal))) {
+      throw new Error(`${label} (feet) must be a whole non-negative integer`);
+    }
     const ftStr = typeof ftVal === 'number' ? String(ftVal) : ftVal.trim();
     if (!/^\d+$/.test(ftStr)) {
       throw new Error(`${label} (feet) must be a whole non-negative integer`);
@@ -94,6 +107,9 @@ function toMilliInches(
     const milliInches = ft * MILLI_INCHES_PER_FOOT + inchesMilli;
     if (milliInches <= 0n) {
       throw new Error(`${label} must be greater than 0`);
+    }
+    if (milliInches > MAX_DIMENSION_MILLI_IN) {
+      throw new Error(`${label} cannot exceed 1,000,000 ft`);
     }
     const inWhole = inchesMilli / 1000n;
     const inFrac = String(inchesMilli % 1000n).padStart(3, '0').replace(/0+$/, '');
@@ -134,6 +150,9 @@ export function calculateMeasurements(sections: MeasurementInput[]): {
     if (qtyMilli <= 0n) {
       throw new Error(`${name} quantity must be greater than 0`);
     }
+    if (qtyMilli > MAX_QUANTITY_MILLI) {
+      throw new Error(`${name} quantity cannot exceed 1,000,000`);
+    }
 
     const singleAreaMilliSqft = divRoundHalfUp(
       len.milliInches * wid.milliInches * 1000n,
@@ -143,8 +162,14 @@ export function calculateMeasurements(sections: MeasurementInput[]): {
     if (areaMilliSqft <= 0n) {
       throw new Error(`Calculated area must be greater than 0 for "${name}"`);
     }
+    if (areaMilliSqft > MAX_SAFE_MILLI) {
+      throw new Error(`Calculated area for "${name}" exceeds maximum supported limit`);
+    }
 
     totalArea += areaMilliSqft;
+    if (totalArea > MAX_SAFE_MILLI) {
+      throw new Error('Total calculated area exceeds maximum supported limit');
+    }
     return {
       section_name: name,
       unit_mode: sec.unit_mode,
@@ -189,9 +214,15 @@ export function calculateMaterialEstimates(
     if (coverageMilli <= 0n) {
       throw new Error(`Coverage rate must be greater than 0 for "${name}"`);
     }
+    if (coverageMilli > MAX_SAFE_MILLI) {
+      throw new Error(`Coverage rate for "${name}" exceeds maximum supported limit`);
+    }
 
     // estimated_qty_milli = round_half_up(totalAreaMilliSqft * 1000 / coverageMilli)
     const estQtyMilli = divRoundHalfUp(areaBig * 1000n, coverageMilli);
+    if (estQtyMilli > MAX_SAFE_MILLI) {
+      throw new Error(`Estimated quantity for "${name}" exceeds maximum supported limit`);
+    }
     return {
       material_name: name,
       unit_code: unit,

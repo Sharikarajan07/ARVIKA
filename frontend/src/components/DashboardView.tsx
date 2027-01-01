@@ -45,9 +45,46 @@ export function DashboardView(props: {
 
   if (!dashboard) {
     return (
-      <Card>
-        <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>Loading dashboard metrics...</p>
-      </Card>
+      <div className="space-y-6" aria-busy="true" aria-label="Loading dashboard metrics">
+        <Card className="h-20 animate-pulse">
+          <div className="h-full flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 rounded-xl" style={{ backgroundColor: 'var(--surface-muted)' }} />
+              <div className="space-y-2">
+                <div className="h-4 w-44 rounded" style={{ backgroundColor: 'var(--surface-muted)' }} />
+                <div className="h-3 w-56 rounded" style={{ backgroundColor: 'var(--surface-muted)' }} />
+              </div>
+            </div>
+            <div className="hidden sm:flex gap-2">
+              <div className="h-8 w-28 rounded-lg" style={{ backgroundColor: 'var(--surface-muted)' }} />
+              <div className="h-8 w-24 rounded-lg" style={{ backgroundColor: 'var(--surface-muted)' }} />
+            </div>
+          </div>
+        </Card>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 6 }).map((_, idx) => (
+            <Card key={idx} className="h-24 animate-pulse">
+              <div className="flex items-center justify-between h-full">
+                <div className="space-y-2">
+                  <div className="h-3 w-24 rounded" style={{ backgroundColor: 'var(--surface-muted)' }} />
+                  <div className="h-6 w-32 rounded" style={{ backgroundColor: 'var(--surface-muted)' }} />
+                </div>
+                <div className="w-11 h-11 rounded-xl" style={{ backgroundColor: 'var(--surface-muted)' }} />
+              </div>
+            </Card>
+          ))}
+        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <Card className="lg:col-span-2 h-56 animate-pulse">
+            <div className="h-4 w-48 rounded mb-4" style={{ backgroundColor: 'var(--surface-muted)' }} />
+            <div className="h-36 w-full rounded-xl" style={{ backgroundColor: 'var(--surface-muted)' }} />
+          </Card>
+          <Card className="h-56 animate-pulse">
+            <div className="h-4 w-32 rounded mb-4" style={{ backgroundColor: 'var(--surface-muted)' }} />
+            <div className="h-36 w-full rounded-xl" style={{ backgroundColor: 'var(--surface-muted)' }} />
+          </Card>
+        </div>
+      </div>
     );
   }
 
@@ -190,7 +227,13 @@ export function DashboardView(props: {
               </Button>
             </div>
           ) : (
-            <div className="grid grid-cols-6 gap-3 items-end h-44 pt-3 border-b pb-2" style={{ borderColor: 'var(--border-color)' }}>
+            <div
+              className="grid gap-3 items-end h-44 pt-3 border-b pb-2"
+              style={{
+                borderColor: 'var(--border-color)',
+                gridTemplateColumns: `repeat(${Math.max(1, monthly.length)}, minmax(0, 1fr))`
+              }}
+            >
               {monthly.map((m) => {
                 const invPct = Math.max(6, Math.round((m.invoiced_paise / maxVal) * 100));
                 const colPct = Math.max(6, Math.round((m.collected_paise / maxVal) * 100));
@@ -276,16 +319,27 @@ export function DashboardView(props: {
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Recent Invoices</h3>
-            <button type="button" onClick={() => onNavigate('invoices')} className="text-xs font-medium flex items-center gap-0.5 cursor-pointer hover:underline" style={{ color: 'var(--brand-primary)' }}>
+            <button
+              type="button"
+              onClick={() => onNavigate('invoices')}
+              className="text-xs font-medium flex items-center gap-0.5 cursor-pointer hover:underline"
+              style={{ color: 'var(--brand-primary-text)' }}
+            >
               View all <ArrowUpRight size={12} />
             </button>
           </div>
           {!dashboard.recent_invoices || dashboard.recent_invoices.length === 0 ? (
             <p className="text-xs py-3" style={{ color: 'var(--text-secondary)' }}>No invoices yet.</p>
           ) : (
-            <div className="divide-y text-xs" style={{ borderColor: 'var(--border-color)' }}>
-              {dashboard.recent_invoices.map((inv) => (
-                <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2">
+            <div className="text-xs">
+              {dashboard.recent_invoices.map((inv, idx) => (
+                <div
+                  key={inv.id}
+                  className={`py-2.5 flex items-center justify-between gap-2 ${
+                    idx < (dashboard.recent_invoices?.length || 0) - 1 ? 'border-b' : ''
+                  }`}
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
                   <div className="min-w-0">
                     <p className="font-mono font-medium truncate">{inv.invoice_number}</p>
                     <p className="truncate" style={{ color: 'var(--text-secondary)' }}>{inv.customer_name_snapshot}</p>
@@ -303,16 +357,27 @@ export function DashboardView(props: {
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Recent Quotations</h3>
-            <button type="button" onClick={() => onNavigate('quotations')} className="text-xs font-medium flex items-center gap-0.5 cursor-pointer hover:underline" style={{ color: 'var(--brand-primary)' }}>
+            <button
+              type="button"
+              onClick={() => onNavigate('quotations')}
+              className="text-xs font-medium flex items-center gap-0.5 cursor-pointer hover:underline"
+              style={{ color: 'var(--brand-primary-text)' }}
+            >
               View all <ArrowUpRight size={12} />
             </button>
           </div>
           {!dashboard.recent_quotations || dashboard.recent_quotations.length === 0 ? (
             <p className="text-xs py-3" style={{ color: 'var(--text-secondary)' }}>No quotations yet.</p>
           ) : (
-            <div className="divide-y text-xs" style={{ borderColor: 'var(--border-color)' }}>
-              {dashboard.recent_quotations.map((q) => (
-                <div key={q.id} className="py-2.5 flex items-center justify-between gap-2">
+            <div className="text-xs">
+              {dashboard.recent_quotations.map((q, idx) => (
+                <div
+                  key={q.id}
+                  className={`py-2.5 flex items-center justify-between gap-2 ${
+                    idx < (dashboard.recent_quotations?.length || 0) - 1 ? 'border-b' : ''
+                  }`}
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
                   <div className="min-w-0">
                     <p className="font-mono font-medium truncate">{q.quotation_number}</p>
                     <p className="truncate" style={{ color: 'var(--text-secondary)' }}>{q.customer_name_snapshot}</p>
@@ -330,16 +395,27 @@ export function DashboardView(props: {
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold">Recent Payments</h3>
-            <button type="button" onClick={() => onNavigate('payments')} className="text-xs font-medium flex items-center gap-0.5 cursor-pointer hover:underline" style={{ color: 'var(--brand-primary)' }}>
+            <button
+              type="button"
+              onClick={() => onNavigate('payments')}
+              className="text-xs font-medium flex items-center gap-0.5 cursor-pointer hover:underline"
+              style={{ color: 'var(--brand-primary-text)' }}
+            >
               View all <ArrowUpRight size={12} />
             </button>
           </div>
           {!dashboard.recent_payments || dashboard.recent_payments.length === 0 ? (
             <p className="text-xs py-3" style={{ color: 'var(--text-secondary)' }}>No payments recorded yet.</p>
           ) : (
-            <div className="divide-y text-xs" style={{ borderColor: 'var(--border-color)' }}>
-              {dashboard.recent_payments.map((p) => (
-                <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
+            <div className="text-xs">
+              {dashboard.recent_payments.map((p, idx) => (
+                <div
+                  key={p.id}
+                  className={`py-2.5 flex items-center justify-between gap-2 ${
+                    idx < (dashboard.recent_payments?.length || 0) - 1 ? 'border-b' : ''
+                  }`}
+                  style={{ borderColor: 'var(--border-color)' }}
+                >
                   <div className="min-w-0">
                     <p className="font-mono font-medium truncate">{p.invoice_number}</p>
                     <p className="truncate" style={{ color: 'var(--text-secondary)' }}>

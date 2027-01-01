@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useId, useState, type CSSProperties, type FormEvent } from 'react';
 import {
   AlertCircle,
   ArrowRight,
@@ -32,8 +32,12 @@ export function AuthPage(props: {
   const lightTokens = buildThemeTokens(activePalette, 'light');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const usernameId = useId();
+  const passwordId = useId();
+  const confirmId = useId();
   const logoUrl = getLogoUrl();
   const isSetup = props.mode === 'setup';
+  const passwordMismatch = isSetup && props.confirmPassword.length > 0 && props.password !== props.confirmPassword;
 
   const highlights = [
     {
@@ -79,7 +83,10 @@ export function AuthPage(props: {
         {/* Top Brand Identity */}
         <div className="relative z-10 flex items-center gap-3.5">
           {logoUrl ? (
-            <div className="w-36 h-24 rounded-xl border border-white/10 bg-white/[0.04] p-2 flex items-center justify-center shrink-0 overflow-hidden">
+            <div
+              className="w-36 h-24 rounded-xl border p-2 flex items-center justify-center shrink-0 overflow-hidden"
+              style={{ borderColor: 'var(--sidebar-border)', backgroundColor: 'var(--sidebar-surface)' }}
+            >
               <img src={logoUrl} alt={props.businessName} className="w-full h-full object-contain" />
             </div>
           ) : (
@@ -145,7 +152,10 @@ export function AuthPage(props: {
         </div>
 
         {/* Bottom Status Bar */}
-        <div className="relative z-10 pt-6 border-t border-white/10 flex items-center justify-between text-xs" style={{ color: 'var(--sidebar-muted)' }}>
+        <div
+          className="relative z-10 pt-6 border-t flex items-center justify-between text-xs"
+          style={{ borderColor: 'var(--sidebar-border)', color: 'var(--sidebar-muted)' }}
+        >
           <span>Loopback 127.0.0.1 · Local SQLite</span>
           <span>v0.1.0</span>
         </div>
@@ -207,13 +217,29 @@ export function AuthPage(props: {
 
             {/* Alerts */}
             {props.error && (
-              <div className="flex items-start gap-2.5 rounded-xl bg-rose-500/10 border border-rose-500/30 px-3.5 py-2.5 text-xs text-rose-600">
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--status-danger-soft)',
+                  borderColor: 'var(--status-danger)',
+                  color: 'var(--status-danger)'
+                }}
+              >
                 <AlertCircle size={15} className="shrink-0 mt-0.5" />
                 <span>{props.error}</span>
               </div>
             )}
             {props.notice && (
-              <div className="flex items-start gap-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 px-3.5 py-2.5 text-xs text-emerald-700">
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--status-success-soft)',
+                  borderColor: 'var(--status-success)',
+                  color: 'var(--status-success)'
+                }}
+              >
                 <CheckCircle2 size={15} className="shrink-0 mt-0.5" />
                 <span>{props.notice}</span>
               </div>
@@ -222,7 +248,7 @@ export function AuthPage(props: {
             {/* Form */}
             <form onSubmit={props.onSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <label htmlFor={usernameId} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                   Username
                 </label>
                 <div className="relative">
@@ -233,6 +259,7 @@ export function AuthPage(props: {
                     style={{ color: 'var(--text-secondary)' }}
                   />
                   <input
+                    id={usernameId}
                     required
                     autoFocus
                     autoComplete="username"
@@ -245,7 +272,7 @@ export function AuthPage(props: {
               </div>
 
               <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                <label htmlFor={passwordId} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                   Password{isSetup ? ' (minimum 8 characters)' : ''}
                 </label>
                 <div className="relative">
@@ -256,6 +283,7 @@ export function AuthPage(props: {
                     style={{ color: 'var(--text-secondary)' }}
                   />
                   <input
+                    id={passwordId}
                     required
                     type={showPassword ? 'text' : 'password'}
                     autoComplete={isSetup ? 'new-password' : 'current-password'}
@@ -268,7 +296,6 @@ export function AuthPage(props: {
                   <button
                     type="button"
                     onClick={() => setShowPassword((v) => !v)}
-                    tabIndex={-1}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded hover:opacity-80 cursor-pointer"
                     style={{ color: 'var(--text-secondary)' }}
@@ -280,7 +307,7 @@ export function AuthPage(props: {
 
               {isSetup && (
                 <div>
-                  <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
+                  <label htmlFor={confirmId} className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-secondary)' }}>
                     Confirm Password
                   </label>
                   <div className="relative">
@@ -291,6 +318,7 @@ export function AuthPage(props: {
                       style={{ color: 'var(--text-secondary)' }}
                     />
                     <input
+                      id={confirmId}
                       required
                       type={showConfirm ? 'text' : 'password'}
                       autoComplete="new-password"
@@ -303,14 +331,18 @@ export function AuthPage(props: {
                     <button
                       type="button"
                       onClick={() => setShowConfirm((v) => !v)}
-                      tabIndex={-1}
-                      aria-label={showConfirm ? 'Hide password' : 'Show password'}
+                      aria-label={showConfirm ? 'Hide confirm password' : 'Show confirm password'}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded hover:opacity-80 cursor-pointer"
                       style={{ color: 'var(--text-secondary)' }}
                     >
                       {showConfirm ? <EyeOff size={15} /> : <Eye size={15} />}
                     </button>
                   </div>
+                  {passwordMismatch && (
+                    <p className="text-[11px] mt-1" style={{ color: 'var(--status-danger)' }}>
+                      Passwords do not match yet.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -338,7 +370,7 @@ export function AuthPage(props: {
               style={{ borderColor: 'var(--border-color)', color: 'var(--text-secondary)' }}
             >
               <span className="inline-flex items-center gap-1">
-                <ShieldCheck size={13} style={{ color: 'var(--brand-primary)' }} />
+                <ShieldCheck size={13} style={{ color: 'var(--brand-primary-text)' }} />
                 <span>Offline Session · scrypt Auth</span>
               </span>
               <span>HttpOnly Cookie</span>

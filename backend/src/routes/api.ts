@@ -65,6 +65,22 @@ function cleanString(value: unknown, field: string, maxLen: number, required = f
   return trimmed.length === 0 ? null : trimmed;
 }
 
+function validatePasswordInput(value: unknown, field: string, maxLen = 128): string {
+  if (value === undefined || value === null || value === '') {
+    throw new HttpError(400, `${field} is required`);
+  }
+  if (typeof value !== 'string') {
+    throw new HttpError(400, `${field} must be a string`);
+  }
+  if (value.length === 0) {
+    throw new HttpError(400, `${field} is required`);
+  }
+  if (value.length > maxLen) {
+    throw new HttpError(400, `${field} must be at most ${maxLen} characters`);
+  }
+  return value;
+}
+
 function getAuthenticatedSession(ctx: AppContext, req: http.IncomingMessage): SessionInfo {
   const cookies = parseCookieHeader(req.headers.cookie);
   const rawToken = cookies[SESSION_COOKIE_NAME];
@@ -131,8 +147,8 @@ export async function handleApiRequest(
 
     const body = await readJsonBody(req);
     const username = cleanString(body.username, 'username', 64, true)!;
-    const password = cleanString(body.password, 'password', 128, true)!;
-    const confirmPassword = cleanString(body.confirmPassword, 'confirmPassword', 128, true)!;
+    const password = validatePasswordInput(body.password, 'password', 128);
+    const confirmPassword = validatePasswordInput(body.confirmPassword, 'confirmPassword', 128);
 
     if (!/^[a-zA-Z0-9._-]{3,64}$/.test(username)) {
       throw new HttpError(400, 'Username must be 3-64 characters (letters, numbers, ., _, -)');
@@ -162,10 +178,23 @@ export async function handleApiRequest(
       if (checkAgain.count > 0) {
         throw new HttpError(409, 'Administrator account is already configured');
       }
-      db.prepare(`
-        INSERT INTO users (id, business_id, username, password_hash, role, is_active, created_at, updated_at)
-        VALUES (?, ?, ?, ?, 'admin', 1, ?, ?)
-      `).run(userId, business.id, username, passwordHash, now, now);
+      const existingUser = db
+        .prepare('SELECT id FROM users WHERE lower(username) = lower(?)')
+        .get(username) as { id: string } | undefined;
+      if (existingUser) {
+        throw new HttpError(409, 'Username already exists');
+      }
+      try {
+        db.prepare(`
+          INSERT INTO users (id, business_id, username, password_hash, role, is_active, created_at, updated_at)
+          VALUES (?, ?, ?, ?, 'admin', 1, ?, ?)
+        `).run(userId, business.id, username, passwordHash, now, now);
+      } catch (err) {
+        if (err instanceof Error && err.message.includes('UNIQUE constraint failed')) {
+          throw new HttpError(409, 'Username already exists');
+        }
+        throw err;
+      }
     });
     setupTx();
 
@@ -184,7 +213,7 @@ export async function handleApiRequest(
   if (method === 'POST' && pathname === '/api/auth/login') {
     const body = await readJsonBody(req);
     const username = cleanString(body.username, 'username', 64, true)!;
-    const password = cleanString(body.password, 'password', 128, true)!;
+    const password = validatePasswordInput(body.password, 'password', 128);
 
     const rateKey = `${req.socket.remoteAddress || 'local'}:${username.toLowerCase()}`;
     if (ctx.rateLimiter.isBlocked(rateKey)) {
@@ -440,10 +469,23 @@ export async function handleApiRequest(
         dbPath: ctx.paths.dbPath,
         backupsDir: ctx.paths.backupsDir,
         backupFilePath: candidatePath,
-        replaceDbHandle: (newDb) => ctx.setDb(newDb)
+        replaceDbHandle: (newDb) => ctx.setDb(newDb),
+        activeSessionId: session.sessionId
       });
 
-      sendJson(res, 200, { restored });
+      const headers = restored.requiresRelogin
+        ? { 'Set-Cookie': buildClearSessionCookie() }
+        : undefined;
+      sendJson(
+        res,
+        200,
+        {
+          restored,
+          requiresRelogin: restored.requiresRelogin,
+          sessionPreserved: restored.sessionPreserved
+        },
+        headers
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Restore failed';
       if (msg.startsWith('Invalid backup:')) {

@@ -169,7 +169,7 @@ export function SqftCalculator(props: {
         <div className="flex items-center gap-3">
           <div
             className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'var(--brand-primary-soft)', color: 'var(--brand-primary)' }}
+            style={{ backgroundColor: 'var(--brand-primary-soft)', color: 'var(--brand-primary-text)' }}
           >
             <Ruler size={18} strokeWidth={1.85} />
           </div>
@@ -194,7 +194,7 @@ export function SqftCalculator(props: {
             </p>
             <p
               className="text-base font-bold tabular-nums"
-              style={{ color: preview ? 'var(--brand-secondary)' : 'var(--text-primary)' }}
+              style={{ color: preview ? 'var(--brand-secondary-text)' : 'var(--text-primary)' }}
             >
               {preview ? `${formatArea(preview.totalAreaMilliSqft)} sqft` : 'Not calculated yet'}
             </p>
@@ -238,19 +238,21 @@ export function SqftCalculator(props: {
           {sections.map((s, idx) => (
             <div
               key={idx}
-              className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl border"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-center p-2.5 rounded-xl border"
               style={{ backgroundColor: 'var(--surface-muted)', borderColor: 'var(--border-color)' }}
             >
-              <div className="md:col-span-2">
+              <div className="lg:col-span-2">
                 <input
+                  aria-label={`Room ${idx + 1} section name`}
                   placeholder="Section name (e.g. Hall)"
                   value={s.section_name}
                   onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, section_name: e.target.value } : x)))}
                   className="themed-input w-full rounded-lg px-2.5 py-1.5 text-xs"
                 />
               </div>
-              <div className="md:col-span-2">
+              <div className="lg:col-span-2">
                 <select
+                  aria-label={`Room ${idx + 1} unit mode`}
                   value={s.unit_mode}
                   onChange={(e) =>
                     setSections((p) =>
@@ -266,16 +268,18 @@ export function SqftCalculator(props: {
 
               {s.unit_mode === 'decimal_ft' ? (
                 <>
-                  <div className="md:col-span-2">
+                  <div className="lg:col-span-2">
                     <input
+                      aria-label={`Room ${idx + 1} length in feet`}
                       placeholder="Length (ft)"
                       value={s.length_ft}
                       onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
                       className="themed-input w-full rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
                     />
                   </div>
-                  <div className="md:col-span-2">
+                  <div className="lg:col-span-2">
                     <input
+                      aria-label={`Room ${idx + 1} width in feet`}
                       placeholder="Width (ft)"
                       value={s.width_ft}
                       onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
@@ -285,28 +289,32 @@ export function SqftCalculator(props: {
                 </>
               ) : (
                 <>
-                  <div className="md:col-span-2 flex gap-1.5">
+                  <div className="lg:col-span-2 flex gap-1.5">
                     <input
+                      aria-label={`Room ${idx + 1} length feet`}
                       placeholder="L ft"
                       value={s.length_ft}
                       onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_ft: e.target.value } : x)))}
                       className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
                     />
                     <input
+                      aria-label={`Room ${idx + 1} length inches`}
                       placeholder="L in"
                       value={s.length_in || ''}
                       onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, length_in: e.target.value } : x)))}
                       className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
                     />
                   </div>
-                  <div className="md:col-span-2 flex gap-1.5">
+                  <div className="lg:col-span-2 flex gap-1.5">
                     <input
+                      aria-label={`Room ${idx + 1} width feet`}
                       placeholder="W ft"
                       value={s.width_ft}
                       onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_ft: e.target.value } : x)))}
                       className="themed-input w-1/2 rounded-lg px-2 py-1.5 text-xs tabular-nums"
                     />
                     <input
+                      aria-label={`Room ${idx + 1} width inches`}
                       placeholder="W in"
                       value={s.width_in || ''}
                       onChange={(e) => setSections((p) => p.map((x, i) => (i === idx ? { ...x, width_in: e.target.value } : x)))}
@@ -316,8 +324,9 @@ export function SqftCalculator(props: {
                 </>
               )}
 
-              <div className="md:col-span-1">
+              <div className="lg:col-span-1">
                 <input
+                  aria-label={`Room ${idx + 1} quantity`}
                   placeholder="Qty"
                   title="Room quantity"
                   value={s.quantity ?? '1'}
@@ -326,20 +335,21 @@ export function SqftCalculator(props: {
                 />
               </div>
 
-              <div className="md:col-span-2 text-xs text-right font-semibold tabular-nums">
+              <div className="lg:col-span-2 text-xs text-right font-semibold tabular-nums">
                 {preview?.measurements[idx] ? (
-                  <span style={{ color: 'var(--brand-secondary)' }}>
+                  <span style={{ color: 'var(--brand-secondary-text)' }}>
                     {formatArea(preview.measurements[idx].area_milli_sqft)} sqft
                   </span>
                 ) : (
                   <span style={{ color: 'var(--text-muted)' }}>— sqft</span>
                 )}
               </div>
-              <div className="md:col-span-1 flex justify-end">
+              <div className="lg:col-span-1 flex justify-end">
                 <button
                   type="button"
                   disabled={sections.length === 1}
                   onClick={() => setSections((p) => p.filter((_, i) => i !== idx))}
+                  aria-label={`Remove room ${idx + 1}`}
                   className="p-1.5 rounded-lg disabled:opacity-30 cursor-pointer"
                   style={{ color: 'var(--status-danger)' }}
                   title="Remove room"
@@ -390,6 +400,7 @@ export function SqftCalculator(props: {
               <span className="flex-1 font-medium">{w.label}</span>
               <Badge tone={w.defaultUnit === 'SQFT' ? 'brand' : 'neutral'}>{w.defaultUnit}</Badge>
               <input
+                aria-label={`${w.label} rate in rupees`}
                 placeholder="Rate ₹"
                 value={w.rateRupees}
                 onClick={(e) => e.stopPropagation()}
@@ -400,6 +411,7 @@ export function SqftCalculator(props: {
               />
               {props.gstEnabled && (
                 <select
+                  aria-label={`${w.label} GST percentage`}
                   value={w.gstPct}
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => setWorkItems((p) => p.map((x, i) => (i === idx ? { ...x, gstPct: e.target.value } : x)))}
@@ -455,42 +467,46 @@ export function SqftCalculator(props: {
             {materials.map((m, idx) => (
               <div
                 key={idx}
-                className="grid grid-cols-1 md:grid-cols-12 gap-2 items-center p-2 rounded-xl border"
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 items-center p-2 rounded-xl border"
                 style={{ backgroundColor: 'var(--surface-muted)', borderColor: 'var(--border-color)' }}
               >
                 <input
+                  aria-label={`Material ${idx + 1} name`}
                   placeholder="Material (e.g. Primer)"
                   value={m.material_name}
                   onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, material_name: e.target.value } : x)))}
-                  className="themed-input md:col-span-4 rounded-lg px-2.5 py-1.5 text-xs"
+                  className="themed-input lg:col-span-4 rounded-lg px-2.5 py-1.5 text-xs"
                 />
                 <input
+                  aria-label={`Material ${idx + 1} unit code`}
                   placeholder="Unit (LTR/KG)"
                   value={m.unit_code}
                   onChange={(e) => setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, unit_code: e.target.value } : x)))}
-                  className="themed-input md:col-span-2 rounded-lg px-2.5 py-1.5 text-xs"
+                  className="themed-input lg:col-span-2 rounded-lg px-2.5 py-1.5 text-xs"
                 />
                 <input
+                  aria-label={`Material ${idx + 1} coverage sqft per unit`}
                   placeholder="Coverage (sqft/unit)"
                   value={m.coverage_sqft_per_unit}
                   onChange={(e) =>
                     setMaterials((p) => p.map((x, i) => (i === idx ? { ...x, coverage_sqft_per_unit: e.target.value } : x)))
                   }
-                  className="themed-input md:col-span-3 rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
+                  className="themed-input lg:col-span-3 rounded-lg px-2.5 py-1.5 text-xs tabular-nums"
                 />
-                <div className="md:col-span-2 text-xs font-semibold tabular-nums text-right">
+                <div className="lg:col-span-2 text-xs font-semibold tabular-nums text-right">
                   {preview?.materialEstimates[idx] ? (
-                    <span style={{ color: 'var(--brand-secondary)' }}>
+                    <span style={{ color: 'var(--brand-secondary-text)' }}>
                       {formatArea(preview.materialEstimates[idx].estimated_qty_milli)} {preview.materialEstimates[idx].unit_code}
                     </span>
                   ) : (
                     <span style={{ color: 'var(--text-muted)' }}>—</span>
                   )}
                 </div>
-                <div className="md:col-span-1 flex justify-end">
+                <div className="lg:col-span-1 flex justify-end">
                   <button
                     type="button"
                     onClick={() => setMaterials((p) => p.filter((_, i) => i !== idx))}
+                    aria-label={`Remove material ${idx + 1}`}
                     className="p-1.5 rounded-lg cursor-pointer"
                     style={{ color: 'var(--status-danger)' }}
                     title="Remove material"
@@ -507,7 +523,7 @@ export function SqftCalculator(props: {
       {/* Action Footer */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <p className="text-xs flex items-center gap-1.5" style={{ color: 'var(--text-secondary)' }}>
-          <CheckCircle2 size={14} style={{ color: 'var(--brand-secondary)' }} />
+          <CheckCircle2 size={14} style={{ color: 'var(--brand-secondary-text)' }} />
           <span>Generated lines remain editable before saving your quotation.</span>
         </p>
         <Button type="button" size="sm" disabled={calculating} onClick={handleGenerateLines}>

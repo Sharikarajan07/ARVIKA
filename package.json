@@ -1,6 +1,6 @@
 {
   "name": "arvika-local-poc",
-  "version": "0.1.0",
+  "version": "2.1.0",
   "private": true,
   "description": "ARVIKA Business Management Software — Permanent local Node.js + React + TypeScript + SQLite foundation",
   "workspaces": [
@@ -12,7 +12,10 @@
     "build": "npm run --workspace=@arvika/backend build && npm run --workspace=@arvika/frontend build",
     "start": "node backend/dist/server.js",
     "test:compat": "node scripts/compat-test-step2.js",
-    "test": "node --test tests/phase0.test.js tests/phase1.test.js tests/phase1_sqft.test.js tests/branding_theme.test.js tests/phase2_comprehensive.test.js tests/phase2_1_standalone_sqft.test.js",
+    "test": "node --test tests/phase0.test.js tests/phase1.test.js tests/phase1_sqft.test.js tests/branding_theme.test.js tests/phase2_comprehensive.test.js tests/phase2_1_standalone_sqft.test.js tests/master_audit_fixes.test.js",
+    "test:all": "npm test",
+    "test:packaged": "node scripts/test-a-packaged.js",
+    "package": "node scripts/package-poc.js",
     "package:poc": "node scripts/package-poc.js"
   },
   "engines": {

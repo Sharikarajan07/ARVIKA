@@ -25,6 +25,7 @@ import { CustomersView, ItemsView, SuppliersView } from './components/CatalogPag
 import { DashboardView } from './components/DashboardView';
 import { InvoicesView, PaymentsView, QuotationsView } from './components/DocumentPages';
 import { PrintDocumentModal } from './components/PrintDocumentModal';
+import { PrintReportModal, type ReportPrintState } from './components/PrintReportModal';
 import { ReportsView, SettingsView } from './components/ReportsAndSettings';
 import {
   PrintMeasurementSheetModal,
@@ -33,7 +34,7 @@ import {
 } from './components/StandaloneSqftPage';
 import { AuthPage } from './components/AuthPage';
 import { ConfirmDialog } from './components/ui/Modal';
-import { Card } from './components/ui/Primitives';
+import { Alert, Card } from './components/ui/Primitives';
 
 type AuthScreen = 'loading' | 'setup' | 'login' | 'app' | 'stopped';
 
@@ -47,7 +48,9 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [confirmShutdown, setConfirmShutdown] = useState(false);
+  const [shutdownError, setShutdownError] = useState('');
   const [shuttingDown, setShuttingDown] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Auth forms
   const [username, setUsername] = useState('');
@@ -79,6 +82,7 @@ export default function App() {
     materialEstimates?: CalculatedMaterialRecord[];
   } | null>(null);
   const [printSheetState, setPrintSheetState] = useState<StandaloneSheetPrintState | null>(null);
+  const [printReportState, setPrintReportState] = useState<ReportPrintState | null>(null);
   const [sqftQuotationDraft, setSqftQuotationDraft] = useState<{
     measurements: MeasurementInputDto[];
     totalAreaMilliSqft: number;
@@ -196,20 +200,30 @@ export default function App() {
   }
 
   function handleShutdown() {
+    setShutdownError('');
     setConfirmShutdown(true);
   }
 
   async function confirmShutdownNow() {
+    setShutdownError('');
     setShuttingDown(true);
     try {
       await api.shutdownApp();
       setConfirmShutdown(false);
       setScreen('stopped');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Shutdown failed');
+      setShutdownError(err instanceof Error ? err.message : 'Shutdown failed');
     } finally {
       setShuttingDown(false);
     }
+  }
+
+  async function handleRestoreRelogin() {
+    setUser(null);
+    setError('');
+    setNotice('Database restored. Please sign in with an account from the restored database.');
+    setScreen('login');
+    await refreshPublicBranding();
   }
 
   async function handleSaveBusiness(e: FormEvent) {
@@ -237,8 +251,23 @@ export default function App() {
 
   if (screen === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm" style={{ color: 'var(--text-secondary)' }}>
-        Starting ARVIKA...
+      <div className="min-h-screen flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3">
+          <div
+            className="w-11 h-11 rounded-xl flex items-center justify-center font-bold text-lg shadow-sm"
+            style={{ backgroundColor: 'var(--brand-primary)', color: 'var(--brand-primary-fg)' }}
+          >
+            A
+          </div>
+          <div
+            className="w-5 h-5 rounded-full border-2 border-t-transparent animate-spin"
+            style={{ borderColor: 'var(--brand-primary)', borderTopColor: 'transparent' }}
+            aria-hidden="true"
+          />
+          <p className="text-sm font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Starting ARVIKA...
+          </p>
+        </div>
       </div>
     );
   }
@@ -290,6 +319,8 @@ export default function App() {
         }}
         businessName={activeBizName}
         user={user}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
         onLogout={handleLogout}
         onShutdown={handleShutdown}
       />
@@ -302,32 +333,19 @@ export default function App() {
           gstin={business?.gstin || null}
           user={user}
           onOpenSettings={() => setTab('settings')}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="flex-1 p-6 max-w-6xl w-full mx-auto space-y-5">
+        <main className="flex-1 p-4 sm:p-5 max-w-[1440px] w-full mx-auto space-y-5">
           {error && (
-            <div
-              className="no-print rounded-lg border px-4 py-2.5 text-sm"
-              style={{
-                backgroundColor: 'var(--status-danger-soft)',
-                borderColor: 'var(--status-danger)',
-                color: 'var(--status-danger)'
-              }}
-            >
+            <Alert tone="danger" onDismiss={() => setError('')} className="no-print">
               {error}
-            </div>
+            </Alert>
           )}
           {notice && (
-            <div
-              className="no-print rounded-lg border px-4 py-2.5 text-sm"
-              style={{
-                backgroundColor: 'var(--status-success-soft)',
-                borderColor: 'var(--status-success)',
-                color: 'var(--status-success)'
-              }}
-            >
+            <Alert tone="success" onDismiss={() => setNotice('')} className="no-print">
               {notice}
-            </div>
+            </Alert>
           )}
 
           {tab === 'dashboard' && (
@@ -455,7 +473,13 @@ export default function App() {
             />
           )}
 
-          {tab === 'reports' && <ReportsView gstEnabled={gstEnabled} onError={setError} />}
+          {tab === 'reports' && (
+            <ReportsView
+              gstEnabled={gstEnabled}
+              onPrintReport={(reportState) => setPrintReportState(reportState)}
+              onError={setError}
+            />
+          )}
 
           {tab === 'settings' && (
             <SettingsView
@@ -467,6 +491,7 @@ export default function App() {
               backupsDir={backupsDir}
               backups={backups}
               onReloadAll={loadAllData}
+              onRequiresRelogin={handleRestoreRelogin}
               onError={setError}
               onNotice={setNotice}
             />
@@ -496,6 +521,14 @@ export default function App() {
         />
       )}
 
+      {printReportState && (
+        <PrintReportModal
+          state={printReportState}
+          business={business}
+          onClose={() => setPrintReportState(null)}
+        />
+      )}
+
       <ConfirmDialog
         open={confirmShutdown}
         title="Close ARVIKA?"
@@ -503,7 +536,11 @@ export default function App() {
         confirmLabel="Save & Exit"
         danger
         busy={shuttingDown}
-        onCancel={() => setConfirmShutdown(false)}
+        error={shutdownError}
+        onCancel={() => {
+          setShutdownError('');
+          setConfirmShutdown(false);
+        }}
         onConfirm={confirmShutdownNow}
       />
     </>

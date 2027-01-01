@@ -28,8 +28,8 @@ export function ThemePreview() {
             <span
               key={key}
               title={`${label}: ${activeTokens[key]}`}
-              className="w-5 h-5 rounded-full border border-black/15"
-              style={{ backgroundColor: activeTokens[key] }}
+              className="w-5 h-5 rounded-full border"
+              style={{ backgroundColor: activeTokens[key], borderColor: 'var(--border-color)' }}
             />
           ))}
         </div>
@@ -44,9 +44,12 @@ export function ThemePreview() {
           className="md:col-span-3 p-3 space-y-2"
           style={{ backgroundColor: 'var(--sidebar-background)', color: 'var(--sidebar-text)' }}
         >
-          <div className="flex items-center gap-2 pb-2 border-b border-white/10">
+          <div className="flex items-center gap-2 pb-2 border-b" style={{ borderColor: 'var(--sidebar-border)' }}>
             {logoUrl ? (
-              <div className="w-11 h-7 rounded border border-white/10 bg-white/[0.04] p-0.5 flex items-center justify-center shrink-0">
+              <div
+                className="w-11 h-7 rounded border p-0.5 flex items-center justify-center shrink-0"
+                style={{ borderColor: 'var(--sidebar-border)', backgroundColor: 'var(--sidebar-surface)' }}
+              >
                 <img src={logoUrl} alt="Logo" className="w-full h-full object-contain" />
               </div>
             ) : (
@@ -76,7 +79,7 @@ export function ThemePreview() {
               <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>Sample Metric</p>
               <p className="text-sm font-bold" style={{ color: 'var(--text-primary)' }}>₹76,000.00</p>
             </div>
-            <div className="rounded-lg border p-2.5 flex items-center justify-between gap-2" style={{ backgroundColor: 'var(--surface-background)', borderColor: 'var(--border-color)' }}>
+            <div className="rounded-lg border p-2.5 flex flex-wrap items-center justify-between gap-2" style={{ backgroundColor: 'var(--surface-background)', borderColor: 'var(--border-color)' }}>
               <span className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>Actions</span>
               <div className="flex gap-1.5">
                 <span
@@ -86,8 +89,12 @@ export function ThemePreview() {
                   Primary
                 </span>
                 <span
-                  className="px-2 py-1 rounded text-[11px] font-medium"
-                  style={{ backgroundColor: 'var(--brand-secondary-soft)', color: 'var(--brand-secondary-text)' }}
+                  className="px-2.5 py-1 rounded text-[11px] font-medium border"
+                  style={{
+                    backgroundColor: 'var(--btn-secondary-bg)',
+                    color: 'var(--btn-secondary-fg)',
+                    borderColor: 'var(--btn-secondary-border)'
+                  }}
                 >
                   Secondary
                 </span>
